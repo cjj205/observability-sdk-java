@@ -52,7 +52,7 @@ L4 Resource spend  ── token distribution · per-task / per-workflow
 | Substep failure rate / duration | Same pattern with `substep.count` / `substep.duration` grouped by agent | `substep.count` / `substep.duration` | Ratio / percentile aggregation |
 | Slowest step ranking | Aggregate p95 duration by span name `step.<name>` | `step.*` traces | Trace aggregation |
 | Streaming time-to-first-event | Time from the streaming parent span start to the first `-event` span start (linked via span link) | `SendStreamingMessage` / `-event` traces | Trace aggregation |
-| Active agent count | Distinct count of `agent.state` = running | `agent` log | Log aggregation |
+| Active agent count | Distinct count of `agent.state` = running | `agent.lcm` log | Log aggregation |
 
 ## L4 Resource spend layer
 

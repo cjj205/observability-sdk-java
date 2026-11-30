@@ -107,7 +107,7 @@ try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
             "gen_ai.token.modality", "text",
             "gen_ai.agent.name", "diagnosis-agent",
             "gen_ai.request.model", "model-1"));
-        observe.log("agent", LogSeverity.INFO, "agent running", Map.of(
+        observe.log("agent.lcm", LogSeverity.INFO, "agent running", Map.of(
             "gen_ai.agent.name", "diagnosis-agent",
             "agent.state", "running"), span);
         span.ok();
@@ -162,7 +162,7 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 - `substep.<name>` 要求 `gen_ai.agent.name`、`substep.name` 和 `substep.status`。
 - `substep.duration`、`substep.count` 要求子步骤终态 `substep.status`（约定 `success` / `failed`）与 Agent 名称；`gen_ai.client.inference.usage.input_tokens` / `output_tokens` 要求 GenAI 操作、提供方与 Token 模态（Agent、模型为可选维度）。
-- Log 名称为 `agent` 和 `substep`；`agent.skills` 传非空字符串列表。
+- Log 名称为 `agent.lcm` 和 `substep`；`agent.skills` 传非空字符串列表。
 
 短属性名和带 `gen_ai.agent.a2at.` 前缀的属性名都可传入，SDK 导出时使用 YAML 中的 OTel 名称。同一属性同时使用短名和全名时，该条信号会被拒绝。非法 Trace、Metric 或 Log 不会发送到 Collector，并会输出不带输入值的诊断日志。
 

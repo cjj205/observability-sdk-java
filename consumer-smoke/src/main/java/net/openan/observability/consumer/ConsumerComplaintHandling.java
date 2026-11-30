@@ -66,7 +66,7 @@ public final class ConsumerComplaintHandling {
             try (var substep = observe.trace("substep.analyze", SignalKind.INTERNAL,
                     Map.of("gen_ai.agent.name", owner, "substep.name", STEPS[index - 1], "substep.status", "completed"), stepSpan)) {
                 observe.log("substep", LogSeverity.INFO, STEPS[index - 1] + " completed", step, substep);
-                observe.log("agent", LogSeverity.INFO, owner + " completed " + STEPS[index - 1],
+                observe.log("agent.lcm", LogSeverity.INFO, owner + " completed " + STEPS[index - 1],
                     Map.of("gen_ai.agent.name", owner, "agent.state", "completed"), substep);
                 if (index == 4) pair(observe, substep, runId, "West-GD NETSpirit");
                 if (index == 4) pair(observe, substep, runId, "East-GD NETSpirit");

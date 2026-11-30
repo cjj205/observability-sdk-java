@@ -88,7 +88,7 @@ public final class WorkflowAgentExample {
                 "gen_ai.token.modality", "text",
                 "gen_ai.agent.name", "diagnosis-agent",
                 "gen_ai.request.model", "model-1"));
-            observe.log("agent", LogSeverity.INFO, "agent completed " + runId, Map.of(
+            observe.log("agent.lcm", LogSeverity.INFO, "agent completed " + runId, Map.of(
                 "gen_ai.agent.name", "diagnosis-agent",
                 "agent.role", "fault-diagnosis",
                 "agent.skills", List.of("alarm-search"),

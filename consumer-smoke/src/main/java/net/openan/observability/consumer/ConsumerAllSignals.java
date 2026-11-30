@@ -196,7 +196,7 @@ public final class ConsumerAllSignals {
             "gen_ai.agent.name", "consumer-agent", "substep.name", "analyze", "substep.status", "completed");
         try (var span = observe.trace("substep.analyze", SignalKind.INTERNAL, substep, parent)) {
             try (var scope = span.makeCurrent()) {
-                observe.log("agent", LogSeverity.INFO, "Agent started", Map.of(
+                observe.log("agent.lcm", LogSeverity.INFO, "Agent started", Map.of(
                     "gen_ai.agent.name", "consumer-agent", "agent.role", "observer",
                     "agent.skills", List.of("analyze", "report"), "agent.state", "running"), span);
                 observe.log("substep", LogSeverity.INFO, "Agent substep started", Map.of(
@@ -214,7 +214,7 @@ public final class ConsumerAllSignals {
                 observe.log("substep", LogSeverity.INFO, "Agent substep completed", Map.of(
                     "gen_ai.agent.name", "consumer-agent", "substep.name", "analyze", "substep.status", "completed",
                     "workflow.step.name", stepName, "workflow.step.id", "step-1"), span);
-                observe.log("agent", LogSeverity.INFO, "Agent completed", Map.of(
+                observe.log("agent.lcm", LogSeverity.INFO, "Agent completed", Map.of(
                     "gen_ai.agent.name", "consumer-agent", "agent.role", "observer",
                     "agent.skills", List.of("analyze", "report"), "agent.state", "completed"), span);
                 span.ok();
