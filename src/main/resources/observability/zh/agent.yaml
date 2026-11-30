@@ -66,8 +66,8 @@ traces:
       required: [gen_ai.agent.name, substep.name, substep.status]
 
 logs:
-  agent:
-    name: agent
+  agent.lcm:
+    name: agent.lcm
     source: openan
     description: 'Agent 生命周期事件日志'
     attributes:

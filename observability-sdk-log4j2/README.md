@@ -83,7 +83,7 @@ public final class Application {
             "openan-observability",
             sdk.observe(),
             "A2A_OBSERVABILITY",
-            "agent");
+            "agent.lcm");
         appender.start();
         rootLogger.addAppender(appender, null, null);
         context.updateLoggers();
@@ -121,7 +121,7 @@ try {
 }
 ```
 
-The event is sent as the SDK log signal `agent` with severity `INFO`, body `alarm retrieval started`, and the MDC values as attributes. The same event still reaches other Log4j2 appenders configured by the application.
+The event is sent as the SDK log signal `agent.lcm` with severity `INFO`, body `alarm retrieval started`, and the MDC values as attributes. The same event still reaches other Log4j2 appenders configured by the application.
 
 An event without `A2A_OBSERVABILITY` is ignored by this bridge:
 
@@ -137,7 +137,7 @@ Marker inheritance is supported. For example, a Marker that has `A2A_OBSERVABILI
 
 | `eventName` | Required MDC attributes | Optional MDC attributes |
 |---|---|---|
-| `agent` | `gen_ai.agent.name`, `agent.state` | `agent.role` |
+| `agent.lcm` | `gen_ai.agent.name`, `agent.state` | `agent.role` |
 | `substep` | `gen_ai.agent.name`, `substep.name`, `substep.status` | `workflow.step.name`, `workflow.step.id` |
 | `workflow` | `workflow.id`, `workflow.type`, `workflow.status` | `workflow.session_id`, `business.domain`, `business.customer` |
 | `step` | `workflow.step.name`, `workflow.step.id`, `workflow.step.status` | `workflow.step.owner_agent` |

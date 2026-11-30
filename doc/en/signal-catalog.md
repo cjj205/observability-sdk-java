@@ -240,7 +240,7 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 
 | Log (event name) | Source | Description | Attribute | Attribute type | Value range | Required | Meaning |
 |---|---|---|---|---|---|---|---|
-| `agent` | openan | Agent lifecycle event log | `gen_ai.agent.name` | string | Agent name (low cardinality) | Required | Agent name |
+| `agent.lcm` | openan | Agent lifecycle event log | `gen_ai.agent.name` | string | Agent name (low cardinality) | Required | Agent name |
 | | | | `agent.role` | string | Agent role | Optional | Agent role |
 | | | | `agent.skills` | string[] | String list (non-empty elements) | Optional | Agent skill list |
 | | | | `agent.state` | string | E.g. `running` / `completed` | Required | Agent lifecycle state |

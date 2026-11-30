@@ -107,7 +107,7 @@ try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
             "gen_ai.token.modality", "text",
             "gen_ai.agent.name", "diagnosis-agent",
             "gen_ai.request.model", "model-1"));
-        observe.log("agent", LogSeverity.INFO, "agent running", Map.of(
+        observe.log("agent.lcm", LogSeverity.INFO, "agent running", Map.of(
             "gen_ai.agent.name", "diagnosis-agent",
             "agent.state", "running"), span);
         span.ok();
@@ -162,7 +162,7 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 - `substep.<name>` requires `gen_ai.agent.name`, `substep.name`, and `substep.status`.
 - `substep.duration` and `substep.count` require the substep outcome `substep.status` (convention `success` / `failed`) and the agent name; `gen_ai.client.inference.usage.input_tokens` / `output_tokens` require `gen_ai.operation.name`, `gen_ai.provider.name`, and `gen_ai.token.modality` (agent and model are optional dimensions).
-- The log names are `agent` and `substep`; provide `agent.skills` as a non-empty string list.
+- The log names are `agent.lcm` and `substep`; provide `agent.skills` as a non-empty string list.
 
 Short attribute names and `gen_ai.agent.a2at.`-prefixed attribute names are both accepted; the SDK exports the OpenTelemetry name declared in YAML. A signal is rejected if the same attribute is supplied in both forms. Rejected traces, metrics, and logs are not sent to the Collector, and diagnostics do not include input values.
 
