@@ -184,7 +184,10 @@ public final class Observability {
             var record = logger.logRecordBuilder().setSeverity(Severity.valueOf(severity.name()))
                 .setBody(AttributesConverter.clean(body)).setAllAttributes(logAttributes)
                 .setContext(context == null ? Context.current() : context);
-            if (eventName != null && !eventName.isBlank()) record.setEventName(AttributesConverter.clean(eventName));
+            if (eventName != null && !eventName.isBlank()) {
+                String cleanedEventName = AttributesConverter.clean(eventName);
+                record.setEventName(cleanedEventName).setAttribute("event.name", cleanedEventName);
+            }
             if (timestamp != null) record.setTimestamp(timestamp);
             record.emit();
         } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation general log rejected"); }
@@ -195,7 +198,8 @@ public final class Observability {
             Definitions.Signal definition = Definitions.MESSAGE_LOG.equals(name)
                 ? AttributesConverter.selectSignal(attributes, Definitions.LOGS) : Definitions.namedLog(name);
             if (definition == null) throw new IllegalArgumentException();
-            Attributes attrs = AttributesConverter.convertSignal(attributes, 'L', definition, true);
+            Attributes attrs = AttributesConverter.convertSignal(attributes, 'L', definition, true).toBuilder()
+                .put("event.name", AttributesConverter.clean(name)).build();
             logger.logRecordBuilder().setEventName(name).setSeverity(Severity.valueOf(severity.name()))
                 .setBody(AttributesConverter.clean(body)).setAllAttributes(attrs).setContext(context).emit();
         } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation log rejected"); }
