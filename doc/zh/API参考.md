@@ -144,15 +144,15 @@ try (var child = observe.trace("SendMessage", SignalKind.SERVER, attributes, par
 
 异步任务应在其操作完成后结束自己的 Span，并安排父操作的生命周期。跨进程时，发送端调用 `TraceContextPropagation.inject()` 写入 W3C 请求头，接收端调用 `extractToCurrent()` 后创建服务端 Span，详见本文 `TraceContextPropagation` 一节。
 
-#### 流事件和流错误的 Link
+#### 流事件和流错误的父 Span
 
-`SendStreamingMessage-event` 和 `SendStreamingMessage-end` 创建独立根 Span，并将显式父句柄或当前上下文中的有效 Span 记录为 Span Link。这些信号通过 Link 关联原调用。
+`SendStreamingMessage-event`、`SendStreamingMessage-end`、`SubscribeToTask-event` 和 `SubscribeToTask-end` 使用显式父句柄或当前上下文作为父 Span。上下文有效时，它们与调用 Span 共享 Trace ID，并显示在同一 Trace 树中；上下文无效时，则创建根 Span。
 
 | `SignalKind` | 用途 |
 |---|---|
 | `INTERNAL` | Workflow、Step、Agent Substep |
 | `CLIENT` | A2A 发起侧，以及流事件 |
-| `SERVER` | A2A 接收侧；流事件和流错误不允许 |
+| `SERVER` | A2A 接收侧与流事件 / 结束信号 |
 | `PRODUCER` / `CONSUMER` | 枚举提供的种类；当前 YAML 定义的 Trace 不接受这两种 |
 
 ```java

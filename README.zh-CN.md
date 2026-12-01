@@ -147,7 +147,7 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 ### A2A / A2A-T
 
-- A2A Trace 支持 `SendMessage`、`SendStreamingMessage`、`SendStreamingMessage-event`、`SendStreamingMessage-end` 与各任务操作（`GetTask`、`CancelTask`、`ListTasks`、`SubscribeToTask` 及推送通知配置操作）；流事件可关联上游 Span Link。
+- A2A Trace 支持 `SendMessage`、`SendStreamingMessage`、`SendStreamingMessage-event`、`SendStreamingMessage-end` 与各任务操作（`GetTask`、`CancelTask`、`ListTasks`、`SubscribeToTask` 及推送通知配置操作）；有有效上下文时，流式和订阅的事件 / 结束 Span 是对应调用 Span 的子 Span。
 - A2A 指标为 `gen_ai.client.operation.duration` 与 `gen_ai.agent.a2a.streaming.duration`，均要求 `operation.name`。
 - A2A-T 包含 Task-T、Negotiation-T、Notification-T、Authorization-T 四种扩展，以及 `task.duration`、`task.count`、`negotiation.rounds`、`negotiation.count`、`notification.count` 和三项 Authorization 指标。
 - `SendMessage`、`SendStreamingMessage` 和 `message` 使用 `extension.name` 选择对应扩展属性。Task-T 的 `task.type` 必填且不能为空。

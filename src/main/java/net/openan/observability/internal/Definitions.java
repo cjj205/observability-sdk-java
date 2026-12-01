@@ -57,9 +57,6 @@ public final class Definitions {
         if (!MESSAGE_SPAN.equals(name) && !STREAM_SPAN.equals(name)) throw new IllegalArgumentException();
         return new Signal(extension.extension(), union(A2A.span().attributes(), extension.attributes()), extension.required());
     }
-    public static boolean linkedSpan(String name) {
-        return STREAM_EVENT.equals(name) || STREAM_ERROR.equals(name) || SUBSCRIBE_EVENT.equals(name) || SUBSCRIBE_END.equals(name);
-    }
     public static Signal namedTrace(String name) { return find(NAMED_TRACES, name); }
     public static Signal namedLog(String name) { return find(NAMED_LOGS, name); }
     private static Signal find(Map<String, NamedSignal> definitions, String name) {
