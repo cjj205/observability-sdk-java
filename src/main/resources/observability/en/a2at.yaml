@@ -189,14 +189,14 @@ traces:
     trace_descriptions:
       SendMessage: 'Synchronous inter-agent message call; the client and the server each record one side; when extension.name is present, the matching extension attributes are merged in'
       SendStreamingMessage: 'Whole interval of an inter-agent streaming call (parent span; both sides produce -event / -end child spans); when extension.name is present, the matching extension attributes are merged in'
-      SendStreamingMessage-event: 'A single event in a streaming response; independent root span linked to the initiator via Span Link'
-      SendStreamingMessage-end: 'Streaming call end or abnormal termination; independent root span linked to the initiator via Span Link'
+      SendStreamingMessage-event: 'A single event in a streaming response; a child of the call span when a valid context is available'
+      SendStreamingMessage-end: 'Streaming call end or abnormal termination; a child of the call span when a valid context is available'
       GetTask: 'A2A task query'
       CancelTask: 'A2A task cancel'
       ListTasks: 'A2A task listing'
       SubscribeToTask: 'A2A task subscription (parent span; both sides produce -event / -end child spans)'
-      SubscribeToTask-event: 'A single event pushed by a subscription; independent root span linked to the initiator via Span Link'
-      SubscribeToTask-end: 'Subscription end or abnormal termination; independent root span linked to the initiator via Span Link'
+      SubscribeToTask-event: 'A single event pushed by a subscription; a child of the subscription span when a valid context is available'
+      SubscribeToTask-end: 'Subscription end or abnormal termination; a child of the subscription span when a valid context is available'
       CreateTaskPushNotificationConfig: 'Create a task push notification config'
       GetTaskPushNotificationConfig: 'Query a task push notification config'
       ListTaskPushNotificationConfigs: 'List task push notification configs'
@@ -209,7 +209,7 @@ traces:
       allowed: [operation.name, task_id, context_id, message_id, role, extensions, parts.number, config_id, request, response, error.type, gen_ai.provider.name, gen_ai.operation.name, gen_ai.agent.name, gen_ai.agent.id, gen_ai.agent.version, push_notification.event_kind, transport, protocol.version, gen_ai.response.model, usage.input_tokens, usage.output_tokens]
       required: []
     stream_event_attributes:
-      allowed: [operation.name, task_id, context_id, message_id, role, extensions, parts.number, config_id, request, response, error.type, streaming-event, gen_ai.provider.name, gen_ai.operation.name, gen_ai.agent.name, gen_ai.agent.id, gen_ai.agent.version, task.status.state, artifact.name, artifact.append, artifact.last_chunk, gen_ai.response.model, usage.input_tokens, usage.output_tokens]
+      allowed: [operation.name, task_id, context_id, message_id, role, extensions, parts.number, config_id, request, response, error.type, streaming-event, gen_ai.provider.name, gen_ai.operation.name, gen_ai.agent.name, gen_ai.agent.id, gen_ai.agent.version, task.status.state, artifact.name, artifact.append, artifact.last_chunk, transport, protocol.version, gen_ai.response.model, usage.input_tokens, usage.output_tokens]
       required: []
 
 logs:

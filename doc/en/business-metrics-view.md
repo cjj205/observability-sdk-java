@@ -51,7 +51,7 @@ L4 Resource spend  ── token distribution · per-task / per-workflow
 | Step duration distribution | `histogram_quantile(0.95, rate(step.duration_bucket[5m]))` grouped by agent | `step.duration` | Percentile aggregation |
 | Substep failure rate / duration | Same pattern with `substep.count` / `substep.duration` grouped by agent | `substep.count` / `substep.duration` | Ratio / percentile aggregation |
 | Slowest step ranking | Aggregate p95 duration by span name `step.<name>` | `step.*` traces | Trace aggregation |
-| Streaming time-to-first-event | Time from the streaming parent span start to the first `-event` span start (linked via span link) | `SendStreamingMessage` / `-event` traces | Trace aggregation |
+| Streaming time-to-first-event | Time from the streaming parent span start to the first child `-event` span start | `SendStreamingMessage` / `-event` spans in one trace | Trace aggregation |
 | Active agent count | Distinct count of `agent.state` = running | `agent.lcm` log | Log aggregation |
 
 ## L4 Resource spend layer
@@ -74,7 +74,7 @@ L4 Resource spend  ── token distribution · per-task / per-workflow
 | Ratio aggregation | Prometheus | Divide two series from the same source (for example, completed ÷ total) |
 | Percentile aggregation | Prometheus | `histogram_quantile` over `_bucket` series for p50/p95/p99 |
 | Cross-metric ratio | Prometheus | Divide series from different metrics; the backend aligns the time window |
-| Trace aggregation | Jaeger | Filter and count by span attributes, aggregate duration by span name, correlate via span links / `task_id` |
+| Trace aggregation | Jaeger | Filter and count by span attributes, aggregate duration by span name, correlate through parent-child trace context / `task_id` |
 | Log aggregation | OpenSearch | Filter and deduplicate by log event and attributes |
 
 ## Cross-layer drill-down

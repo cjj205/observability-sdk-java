@@ -147,7 +147,7 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 ### A2A / A2A-T
 
-- A2A traces support `SendMessage`, `SendStreamingMessage`, `SendStreamingMessage-event`, `SendStreamingMessage-end`, and the task operations (`GetTask`, `CancelTask`, `ListTasks`, `SubscribeToTask`, and the push-notification config operations). A stream event can hold a Span Link to its upstream span.
+- A2A traces support `SendMessage`, `SendStreamingMessage`, `SendStreamingMessage-event`, `SendStreamingMessage-end`, and the task operations (`GetTask`, `CancelTask`, `ListTasks`, `SubscribeToTask`, and the push-notification config operations). Streaming and subscription event/end spans are children of their call span when a valid context is available.
 - The A2A metrics are `gen_ai.client.operation.duration` and `gen_ai.agent.a2a.streaming.duration`; both require `operation.name`.
 - A2A-T includes Task-T, Negotiation-T, Notification-T, and Authorization-T. Metrics include `task.duration`, `task.count`, `negotiation.rounds`, `negotiation.count`, `notification.count`, and three Authorization metrics.
 - `SendMessage`, `SendStreamingMessage`, and `message` use `extension.name` to select extension attributes. Task-T requires a non-blank `task.type`.
