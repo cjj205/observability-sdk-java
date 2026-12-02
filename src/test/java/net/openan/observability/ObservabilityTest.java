@@ -113,6 +113,11 @@ class ObservabilityTest {
         assertEquals("gen_ai.agent.a2at.task.status", Definitions.attribute("task.status").name());
         assertEquals("gen_ai.agent.a2at.notification.result", Definitions.attribute("notification.result").name());
         assertEquals("gen_ai.agent.a2at.authorization.result", Definitions.attribute("authorization.result").name());
+        assertEquals(Definitions.AttributeType.BOOLEAN, Definitions.attribute("workflow.step.automated").type());
+        assertEquals("gen_ai.agent.a2at.workflow.step.automated", Definitions.attribute("workflow.step.automated").name());
+        assertEquals("SL", Definitions.attribute("workflow.step.automated").signals());
+        assertEquals("SL", Definitions.attribute("substep.automated").signals());
+        assertThrows(IllegalArgumentException.class, () -> AttributesConverter.convert(Map.of("substep.automated", true), 'M', null));
     }
     @Test void allConfiguredMetricsUseSpecifiedTypesUnitsAndDimensions() {
         Definitions.METRICS.forEach((name, definition) -> {
@@ -135,6 +140,7 @@ class ObservabilityTest {
             case "negotiation.result" -> "accept";
             case "workflow.status" -> "completed";
             case "workflow.step.status" -> "done";
+            case "workflow.automated" -> true;
             default -> "test";
         };
     }

@@ -9,6 +9,7 @@ attributes:
   agent.state: {otel_name: gen_ai.agent.a2at.agent.state, type: string, source: openan, value_range: 'E.g. running/completed', description: 'Agent lifecycle state (e.g. running/completed)'}
   substep.name: {otel_name: gen_ai.agent.a2at.substep.name, type: string, source: openan, value_range: 'Free string, defined by agent code', description: 'Substep name, defined by agent code'}
   substep.status: {otel_name: gen_ai.agent.a2at.substep.status, type: string, source: openan, value_range: 'Metric dimension convention success/failed; Trace/Log runtime state (active/running/completed)', description: 'Substep execution state; metric dimensions use the terminal states success/failed, Trace/Log use runtime states'}
+  substep.automated: {otel_name: gen_ai.agent.a2at.substep.automated, type: boolean, signals: SL, source: openan, value_range: 'true / false', description: 'Whether the substep completed without human intervention; false means the substep required or triggered human intervention (e.g. on-site dispatch). Explains workflow.automated=false of the owning workflow only; not part of the automation rate'}
   gen_ai.request.model: {otel_name: gen_ai.request.model, type: string, source: gen_ai, value_range: 'Model name (low cardinality)', description: 'Request model name, OTel GenAI standard attribute'}
   gen_ai.response.model: {otel_name: gen_ai.response.model, type: string, source: gen_ai, value_range: 'Model name', description: 'Response model name, OTel GenAI standard attribute'}
   gen_ai.token.modality: {otel_name: gen_ai.token.modality, type: string, signals: M, source: gen_ai, value_range: 'Conventional text/image/audio/unknown', description: 'Token modality, OTel GenAI standard attribute; conventional values text/image/audio/unknown'}
@@ -62,7 +63,7 @@ traces:
     source: openan
     description: 'Agent substep span; the name is the prefix gen_ai.agent.a2at.substep. plus the substep name'
     attributes:
-      allowed: [gen_ai.agent.name, substep.name, substep.status]
+      allowed: [gen_ai.agent.name, substep.name, substep.status, substep.automated]
       required: [gen_ai.agent.name, substep.name, substep.status]
 
 logs:
@@ -78,7 +79,7 @@ logs:
     source: openan
     description: 'Agent substep event log'
     attributes:
-      allowed: [gen_ai.agent.name, substep.name, substep.status, workflow.step.name, workflow.step.id]
+      allowed: [gen_ai.agent.name, substep.name, substep.status, substep.automated, workflow.step.name, workflow.step.id]
       required: [gen_ai.agent.name, substep.name, substep.status]
 
 extensions: {}

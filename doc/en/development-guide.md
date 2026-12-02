@@ -89,16 +89,17 @@ try (var workflowSpan = observe.trace("workflow", SignalKind.INTERNAL, workflow)
         stepSpan.ok();
     }
     observe.metric("workflow.duration", 180, Map.of(
-        "workflow.type", "fault-diagnosis", "workflow.status", "completed"));
+        "workflow.type", "fault-diagnosis", "workflow.status", "completed",
+        "workflow.automated", true));
     workflowSpan.ok();
 }
 ```
 
-`workflow.duration` and `workflow.count` require `workflow.type` and `workflow.status`; `step.duration` and `step.count` require the step outcome `workflow.step.status` (convention `success` / `failed`) and `gen_ai.agent.name`—metrics use the terminal state while traces use the running state.
+`workflow.duration` and `workflow.count` require `workflow.type` and `workflow.status`; `step.duration` and `step.count` require the step outcome `workflow.step.status` (convention `success` / `failed`) and `gen_ai.agent.name`—metrics use the terminal state while traces use the running state. The optional boolean attribute `workflow.automated` (`true` means no human intervention) is accepted by `workflow.duration`, `workflow.count`, and the `workflow` Trace / Log, and drives the automation rate; a run without it counts as not automated. Step and substep Trace / Log may carry the optional boolean attributes `workflow.step.automated` / `substep.automated` (`false` means the step required or triggered human intervention, e.g. on-site dispatch); they only explain in the trace why a run has `workflow.automated=false`, are not metric dimensions, and do not feed the automation rate.
 
 ### 3.3 Agent
 
-An agent substep trace uses `substep.<substep-name>` and requires the agent name, substep name, and substep status. `agent.skills` is a list of strings.
+An agent substep trace uses `substep.<substep-name>` and requires the agent name, substep name, and substep status. `agent.skills` is a list of strings. A substep that decides human intervention is needed can carry `substep.automated=false` (see 3.2).
 
 ```java
 var substep = Map.of(
