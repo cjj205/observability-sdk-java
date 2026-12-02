@@ -150,6 +150,27 @@ class WorkflowCoverageTest {
         }
     }
 
+    @Test void exportsTheStepTerminalStateOnTraceAndLog() {
+        var spans = InMemorySpanExporter.create();
+        var logs = InMemoryLogRecordExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setLoggerProvider(SdkLoggerProvider.builder().addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build())
+            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(InMemoryMetricReader.create()).build()).build()) {
+            var observe = new Observability(sdk);
+            var status = AttributeKey.stringKey(P + "workflow.step.status");
+            var stepSpan = observe.trace("step.dispatch-onsite", SignalKind.INTERNAL, Map.of(
+                "workflow.step.name", "dispatch-onsite", "workflow.step.id", "step-2", "workflow.step.status", "running"));
+            stepSpan.attributes(Map.of("workflow.step.status", "failed"));
+            observe.log("step", LogSeverity.ERROR, "step failed", Map.of(
+                "workflow.step.name", "dispatch-onsite", "workflow.step.id", "step-2", "workflow.step.status", "failed"), stepSpan);
+            stepSpan.error();
+            stepSpan.end();
+            assertEquals("failed", spans.getFinishedSpanItems().get(0).getAttributes().get(status));
+            assertEquals("failed", logs.getFinishedLogRecordItems().get(0).getAttributes().get(status));
+        }
+    }
+
     @Test void modelsWorkflowAsTheRootOfAnAgentA2AOperationTrace() {
         var spans = InMemorySpanExporter.create();
         try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()

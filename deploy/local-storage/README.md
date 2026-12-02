@@ -49,7 +49,7 @@ Invoke-RestMethod 'http://127.0.0.1:19200/a2at-logs-v2/_search?pretty'
 
 In Jaeger UI, search by the SDK `service.name`. Prometheus counters use the `_total` suffix. Query OpenSearch logs by `resource.attributes.service.name` when separating test runs.
 
-The Prometheus service enables Exemplar storage with a capacity of 100,000 samples. Histogram Metrics recorded with the SDK overload that accepts `ObservationSpan` can be queried with the Prometheus Exemplar API and contain `trace_id` and `span_id` labels. For example, `task.duration` is a Histogram; the current Java OTel Counter aggregation does not export Exemplars:
+The Prometheus service enables Exemplar storage with a capacity of 100,000 samples. Histogram and Counter Metrics recorded with the SDK overload that accepts `ObservationSpan` (or recorded while the source span is current) can be queried with the Prometheus Exemplar API and contain `trace_id` and `span_id` labels (Counter aggregation exports Exemplars in OTel Java 1.56.0 and later; this project uses 1.68.0):
 
 ```powershell
 $end = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()

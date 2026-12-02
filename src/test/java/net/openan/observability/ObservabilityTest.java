@@ -119,6 +119,14 @@ class ObservabilityTest {
         assertEquals("SL", Definitions.attribute("workflow.step.automated").signals());
         assertEquals("SL", Definitions.attribute("substep.automated").signals());
         assertThrows(IllegalArgumentException.class, () -> AttributesConverter.convert(Map.of("substep.automated", true), 'M', null));
+        assertTrue(Definitions.SPANS.get("task-t").attributes().contains("task.status"));
+        assertTrue(Definitions.LOGS.get("task-t").attributes().contains("task.status"));
+        assertTrue(Definitions.SPANS.get("notification-t").attributes().contains("notification.result"));
+        assertTrue(Definitions.LOGS.get("notification-t").attributes().contains("notification.result"));
+        assertTrue(Definitions.SPANS.get("authorization-t").attributes().contains("authorization.result"));
+        assertTrue(Definitions.LOGS.get("authorization-t").attributes().contains("authorization.result"));
+        assertFalse(Definitions.SPANS.get("task-t").attributes().contains("notification.result"));
+        assertFalse(Definitions.SPANS.get("authorization-t").attributes().contains("task.status"));
     }
     @Test void allConfiguredMetricsUseSpecifiedTypesUnitsAndDimensions() {
         Definitions.METRICS.forEach((name, definition) -> {
