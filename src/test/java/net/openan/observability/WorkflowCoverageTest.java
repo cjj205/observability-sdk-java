@@ -91,6 +91,86 @@ class WorkflowCoverageTest {
         }
     }
 
+    @Test void exportsTheAutomationFlagAndRejectsNonBooleanValues() {
+        var spans = InMemorySpanExporter.create();
+        var logs = InMemoryLogRecordExporter.create();
+        var metrics = InMemoryMetricReader.create();
+        try (var sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setLoggerProvider(SdkLoggerProvider.builder().addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build())
+            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(metrics).build()).build()) {
+            var observe = new Observability(sdk);
+            var automated = AttributeKey.booleanKey(P + "workflow.automated");
+            var workflowSpan = observe.trace("workflow", SignalKind.INTERNAL, Map.<String, Object>of(
+                "workflow.id", "wf-1", "workflow.type", "fault-diagnosis", "workflow.status", "completed", "workflow.automated", true));
+            observe.log("workflow", LogSeverity.INFO, "workflow completed", Map.<String, Object>of(
+                "workflow.id", "wf-1", "workflow.type", "fault-diagnosis", "workflow.status", "completed", "workflow.automated", true), workflowSpan);
+            observe.metric("workflow.count", 1, Map.<String, Object>of(
+                "workflow.type", "fault-diagnosis", "workflow.status", "completed", "workflow.automated", true));
+            workflowSpan.end();
+            assertEquals(true, spans.getFinishedSpanItems().get(0).getAttributes().get(automated));
+            assertEquals(true, logs.getFinishedLogRecordItems().get(0).getAttributes().get(automated));
+            var count = metrics.collectAllMetrics().stream().filter(metric -> metric.getName().equals(P + "workflow.count")).findFirst().orElseThrow();
+            assertEquals(true, count.getLongSumData().getPoints().iterator().next().getAttributes().get(automated));
+
+            observe.metric("workflow.count", 1, Map.<String, Object>of(
+                "workflow.type", "fault-diagnosis", "workflow.status", "completed", "workflow.automated", "true"));
+            observe.trace("step.collect", SignalKind.INTERNAL, Map.<String, Object>of(
+                "workflow.step.name", "collect", "workflow.step.id", "step-1", "workflow.step.status", "active", "workflow.automated", true)).end();
+            assertEquals(1, metrics.collectAllMetrics().size());
+            assertEquals(1, count.getLongSumData().getPoints().size());
+            assertEquals(1, spans.getFinishedSpanItems().size());
+        }
+    }
+
+    @Test void exportsTheStepAutomationFlagOnTraceAndLogOnly() {
+        var spans = InMemorySpanExporter.create();
+        var logs = InMemoryLogRecordExporter.create();
+        var metrics = InMemoryMetricReader.create();
+        try (var sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setLoggerProvider(SdkLoggerProvider.builder().addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build())
+            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(metrics).build()).build()) {
+            var observe = new Observability(sdk);
+            var automated = AttributeKey.booleanKey(P + "workflow.step.automated");
+            var step = Map.<String, Object>of("workflow.step.name", "dispatch-onsite", "workflow.step.id", "step-2",
+                "workflow.step.status", "completed", "workflow.step.automated", false);
+            var stepSpan = observe.trace("step.dispatch-onsite", SignalKind.INTERNAL, step);
+            observe.log("step", LogSeverity.INFO, "onsite dispatch required", step, stepSpan);
+            stepSpan.end();
+            assertEquals(Boolean.FALSE, spans.getFinishedSpanItems().get(0).getAttributes().get(automated));
+            assertEquals(Boolean.FALSE, logs.getFinishedLogRecordItems().get(0).getAttributes().get(automated));
+
+            observe.metric("step.count", 1, Map.of(
+                "workflow.step.status", "success", "gen_ai.agent.name", "diagnosis-agent", "workflow.step.automated", false));
+            observe.trace("step.dispatch-onsite", SignalKind.INTERNAL, Map.of(
+                "workflow.step.name", "dispatch-onsite", "workflow.step.id", "step-2", "workflow.step.status", "completed", "workflow.step.automated", "false"));
+            assertTrue(metrics.collectAllMetrics().isEmpty());
+            assertEquals(1, spans.getFinishedSpanItems().size());
+        }
+    }
+
+    @Test void exportsTheStepTerminalStateOnTraceAndLog() {
+        var spans = InMemorySpanExporter.create();
+        var logs = InMemoryLogRecordExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setLoggerProvider(SdkLoggerProvider.builder().addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build())
+            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(InMemoryMetricReader.create()).build()).build()) {
+            var observe = new Observability(sdk);
+            var status = AttributeKey.stringKey(P + "workflow.step.status");
+            var stepSpan = observe.trace("step.dispatch-onsite", SignalKind.INTERNAL, Map.of(
+                "workflow.step.name", "dispatch-onsite", "workflow.step.id", "step-2", "workflow.step.status", "running"));
+            stepSpan.attributes(Map.of("workflow.step.status", "failed"));
+            observe.log("step", LogSeverity.ERROR, "step failed", Map.of(
+                "workflow.step.name", "dispatch-onsite", "workflow.step.id", "step-2", "workflow.step.status", "failed"), stepSpan);
+            stepSpan.error();
+            stepSpan.end();
+            assertEquals("failed", spans.getFinishedSpanItems().get(0).getAttributes().get(status));
+            assertEquals("failed", logs.getFinishedLogRecordItems().get(0).getAttributes().get(status));
+        }
+    }
+
     @Test void modelsWorkflowAsTheRootOfAnAgentA2AOperationTrace() {
         var spans = InMemorySpanExporter.create();
         try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()

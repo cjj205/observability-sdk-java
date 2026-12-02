@@ -85,6 +85,34 @@ class ExtensionCoverageTest {
             }
         }
     }
+    @Test void exportsTerminalResultsOnTraceAndLogWithinTheirExtension() {
+        var spans = InMemorySpanExporter.create(); var logs = InMemoryLogRecordExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setLoggerProvider(SdkLoggerProvider.builder().addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build()).build()) {
+            var o = new Observability(sdk);
+            var task = o.trace("SendMessage", SignalKind.SERVER, TASK);
+            task.attributes(Map.of("task.status", "failed"));
+            o.log("message", LogSeverity.ERROR, "task failed", Map.of("extension.name", "task-t", "task.type", "diagnosis", "task.status", "failed"), task);
+            task.end();
+            var notify = Map.of("extension.name", "notification-t", "notification.topic", "topic", "notification.result", "failed");
+            o.trace("SendMessage", SignalKind.SERVER, notify).end();
+            o.log("message", LogSeverity.ERROR, "notification failed", notify);
+            var auth = Map.of("extension.name", "authorization-t", "authorization.stage", "execute", "authorization.result", "denied");
+            o.trace("SendMessage", SignalKind.SERVER, auth).end();
+            o.log("message", LogSeverity.WARN, "authorization denied", auth);
+            assertEquals(3, spans.getFinishedSpanItems().size()); assertEquals(3, logs.getFinishedLogRecordItems().size());
+            String[] results = {"task.status", "notification.result", "authorization.result"}, expected = {"failed", "failed", "denied"};
+            for (int i = 0; i < 3; i++) {
+                assertEquals(expected[i], spans.getFinishedSpanItems().get(i).getAttributes().get(str(results[i])));
+                assertEquals(expected[i], logs.getFinishedLogRecordItems().get(i).getAttributes().get(str(results[i])));
+            }
+            o.trace("SendMessage", SignalKind.SERVER, Map.of("extension.name", "notification-t", "task.status", "failed")).end();
+            o.trace("SendMessage", SignalKind.SERVER, Map.of("extension.name", "task-t", "task.type", "x", "authorization.result", "allowed")).end();
+            o.log("message", LogSeverity.INFO, "cross", Map.of("extension.name", "authorization-t", "notification.result", "sent"));
+            o.log("message", LogSeverity.INFO, "no extension", Map.of("task.status", "failed"));
+            assertEquals(3, spans.getFinishedSpanItems().size()); assertEquals(3, logs.getFinishedLogRecordItems().size());
+        }
+    }
     @Test void rejectCrossExtensionInvalidValuesAndAtomicChanges() {
         var spans = InMemorySpanExporter.create(); var logs = InMemoryLogRecordExporter.create();
         try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())

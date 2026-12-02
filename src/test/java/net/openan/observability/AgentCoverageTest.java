@@ -87,4 +87,52 @@ class AgentCoverageTest {
             assertTrue(logs.getFinishedLogRecordItems().isEmpty());
         }
     }
+
+    @Test void exportsTheSubstepTerminalStateOnTraceAndLog() {
+        var spans = InMemorySpanExporter.create();
+        var logs = InMemoryLogRecordExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setLoggerProvider(SdkLoggerProvider.builder().addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build())
+            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(InMemoryMetricReader.create()).build()).build()) {
+            var observe = new Observability(sdk);
+            var status = AttributeKey.stringKey(Definitions.PREFIX + "substep.status");
+            var span = observe.trace("substep.execute-task", SignalKind.INTERNAL, Map.of(
+                "gen_ai.agent.name", "diagnosis-agent", "substep.name", "execute-task", "substep.status", "running"));
+            span.attributes(Map.of("substep.status", "failed"));
+            observe.log("substep", LogSeverity.ERROR, "substep failed", Map.of(
+                "gen_ai.agent.name", "diagnosis-agent", "substep.name", "execute-task", "substep.status", "failed"), span);
+            span.error();
+            span.end();
+            assertEquals("failed", spans.getFinishedSpanItems().get(0).getAttributes().get(status));
+            assertEquals("failed", logs.getFinishedLogRecordItems().get(0).getAttributes().get(status));
+        }
+    }
+
+    @Test void exportsTheSubstepAutomationFlagOnTraceAndLogOnly() {
+        var spans = InMemorySpanExporter.create();
+        var logs = InMemoryLogRecordExporter.create();
+        var metrics = InMemoryMetricReader.create();
+        try (var sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setLoggerProvider(SdkLoggerProvider.builder().addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build())
+            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(metrics).build()).build()) {
+            var observe = new Observability(sdk);
+            var automated = AttributeKey.booleanKey(Definitions.PREFIX + "substep.automated");
+            var substep = Map.<String, Object>of("gen_ai.agent.name", "diagnosis-agent", "substep.name", "classify",
+                "substep.status", "completed", "substep.automated", false);
+            var span = observe.trace("substep.classify", SignalKind.INTERNAL, substep);
+            observe.log("substep", LogSeverity.INFO, "onsite dispatch required", substep, span);
+            span.end();
+            assertEquals(Boolean.FALSE, spans.getFinishedSpanItems().get(0).getAttributes().get(automated));
+            assertEquals(Boolean.FALSE, logs.getFinishedLogRecordItems().get(0).getAttributes().get(automated));
+
+            observe.metric("substep.count", 1, Map.of(
+                "substep.status", "success", "gen_ai.agent.name", "diagnosis-agent", "substep.automated", false));
+            observe.trace("substep.classify", SignalKind.INTERNAL, Map.of(
+                "gen_ai.agent.name", "diagnosis-agent", "substep.name", "classify", "substep.status", "completed", "substep.automated", "false"));
+            assertTrue(metrics.collectAllMetrics().isEmpty());
+            assertEquals(1, spans.getFinishedSpanItems().size());
+        }
+    }
 }

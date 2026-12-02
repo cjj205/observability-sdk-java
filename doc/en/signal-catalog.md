@@ -1,6 +1,6 @@
 # Signal Catalog
 
-The SDK's built-in observability signals are grouped into three chapters — Workflow, A2A-T, and Agent — and each chapter is split into Metric, Trace, and Log tables. Signal attributes are broken out into individual rows that give the type, value range, and meaning of each attribute. Business metrics derived from these signals in a progressive layout, together with their sources, are covered separately in the [Business Metrics View](business-metrics-view.md).
+The SDK's built-in observability signals are grouped into three chapters — Workflow, A2A-T, and Agent — and each chapter is split into Metric, Trace, and Log tables. Signal attributes are broken out into individual rows that give the type, value range, and meaning of each attribute. Business metrics derived from these signals, organized along the Workflow / A2A-T / Agent execution dimensions, together with their sources, are covered separately in the [Business Metrics View](business-metrics-view.md).
 
 ## Signal Count Summary
 
@@ -42,7 +42,9 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 - Except for `extension.name` (a YAML-enforced enum), string attributes are only validated for type and non-blankness; the "Value range" column is a recommended vocabulary.
 - API calls use attribute short names; on export they map to the OTel full names declared in YAML (prefixes `gen_ai.agent.a2at.`, `gen_ai.agent.a2a.`, or `gen_ai.`, except `error.type`).
 - Trace span names and Log event names are the final exported names, used verbatim with no OTel name mapping (consistent with A2A protocol spans).
-- `workflow.step.status` / `substep.status` are terminal states `success` / `failed` in **metric dimensions** and runtime states (`active`, `running`, `completed`) in **Trace / Log**.
+- `workflow.step.status` / `substep.status` are terminal states `success` / `failed` in **metric dimensions**; in **Trace / Log** they carry the runtime state (`active`, `running`) while the step / substep is in progress, and the application updates them to the same terminal state `success` / `failed` at the end so the outcome can be determined from the Trace. A Span whose terminal state was never updated keeps its runtime value.
+- `task.status`, `notification.result`, and `authorization.result` take the same values in metric dimensions and on the Span / Log of the matching extension; on Spans / Logs they are optional attributes written by the application when message handling ends.
+- `workflow.automated`, `workflow.step.automated`, and `substep.automated` are optional boolean attributes that accept only `true` / `false`; the latter two are Trace / Log only, explaining why a run has `workflow.automated=false`, and are not part of the automation rate.
 - Signals with identical attribute sets are referenced with "same as …" instead of being repeated: "A2A common span attributes" = the 22-item whitelist of `SendMessage`; "A2A event span attributes" = the common 21 items (excluding `push_notification.event_kind`) plus 5 event attributes, 26 items in total.
 
 ## Workflow
@@ -55,8 +57,10 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 |---|---|---|---|---|---|---|---|---|---|
 | `workflow.duration` | `gen_ai.agent.a2at.workflow.duration` | openan | Histogram (ms) | End-to-end duration distribution of a single workflow run, from start to terminal state | `workflow.type` | string | Low-cardinality type enum (e.g. `fault-diagnosis`) | Required | Execution duration per workflow type |
 | | | | | | `workflow.status` | string | Conventional `running` / `completed` / `failed` / `cancelled` | Required | Duration split by execution state (e.g. success / failure) |
+| | | | | | `workflow.automated` | boolean | `true` / `false` | Optional | Derive the automation rate (share of runs completed without human intervention) |
 | `workflow.count` | `gen_ai.agent.a2at.workflow.count` | openan | Counter | Cumulative count of workflow executions | `workflow.type` | string | Low-cardinality type enum | Required | Execution count per workflow type |
 | | | | | | `workflow.status` | string | Conventional `running` / `completed` / `failed` / `cancelled` | Required | Count split by state, yielding success / failure counts |
+| | | | | | `workflow.automated` | boolean | `true` / `false` | Optional | Count split by automation flag, yielding the automation rate |
 | `step.duration` | `gen_ai.agent.a2at.step.duration` | openan | Histogram (ms) | Workflow step duration distribution | `workflow.step.status` | string | Conventional `success` / `failed` | Required | Duration of successful / failed steps |
 | | | | | | `gen_ai.agent.name` | string | Deployed agent name set (low cardinality) | Required | Step duration per agent |
 | `step.count` | `gen_ai.agent.a2at.step.count` | openan | Counter | Cumulative count of workflow step executions | `workflow.step.status` | string | Conventional `success` / `failed` | Required | Count of successful / failed steps; step failure rate can be derived |
@@ -71,10 +75,12 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 | | | | | `workflow.type` | string | Low-cardinality type enum (e.g. `fault-diagnosis`) | Required | Workflow type |
 | | | | | `workflow.status` | string | Runtime state (`running` / `completed` / `failed` …) | Required | Workflow execution state |
 | | | | | `workflow.session_id` | string | Session identifier | Optional | Owning session ID |
+| | | | | `workflow.automated` | boolean | `true` / `false` | Optional | Whether the whole run completed without human intervention; set at the terminal state |
 | `step.<name>` | openan | INTERNAL | Workflow step span; the name is the prefix plus the step name | `workflow.step.name` | string | Step name (high cardinality) | Required | Step name |
 | | | | | `workflow.step.id` | string | Step identifier | Required | Step ID |
-| | | | | `workflow.step.status` | string | Runtime state (`active` / `running` / `completed`) | Required | Step execution state |
+| | | | | `workflow.step.status` | string | Runtime state (`active` / `running`); updated to the terminal state `success` / `failed` at the end | Required | Step execution state; the terminal state is written at the end to determine the step outcome |
 | | | | | `workflow.step.owner_agent` | string | Agent name | Optional | Agent responsible for the step |
+| | | | | `workflow.step.automated` | boolean | `true` / `false` | Optional | Whether the step completed without human intervention; `false` means the step required or triggered human intervention (e.g. on-site dispatch) and explains `workflow.automated=false` of the owning workflow |
 
 ### Log
 
@@ -85,12 +91,14 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 | | | | `workflow.type` | string | Low-cardinality type enum | Required | Workflow type |
 | | | | `workflow.status` | string | Runtime state (`running` / `completed` / `failed` …) | Required | Workflow execution state |
 | | | | `workflow.session_id` | string | Session identifier | Optional | Owning session ID |
+| | | | `workflow.automated` | boolean | `true` / `false` | Optional | Whether the whole run completed without human intervention; set at the terminal state |
 | | | | `business.domain` | string | Business domain (low cardinality, e.g. `transport`) | Optional | Business domain |
 | | | | `business.customer` | string | Customer identifier | Optional | Customer identifier |
 | `step` | openan | Workflow step event log | `workflow.step.name` | string | Step name (high cardinality) | Required | Step name |
 | | | | `workflow.step.id` | string | Step identifier | Required | Step ID |
-| | | | `workflow.step.status` | string | Runtime state | Required | Step execution state |
+| | | | `workflow.step.status` | string | Runtime state (`active` / `running`); updated to the terminal state `success` / `failed` at the end | Required | Step execution state; the terminal state is written at the end to determine the step outcome |
 | | | | `workflow.step.owner_agent` | string | Agent name | Optional | Agent responsible for the step |
+| | | | `workflow.step.automated` | boolean | `true` / `false` | Optional | Whether the step completed without human intervention; `false` explains `workflow.automated=false` of the owning workflow |
 
 ## A2A-T
 
@@ -169,6 +177,7 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 | `SendMessage` / `SendStreamingMessage` (`extension.name` = `task-t`) | a2a | CLIENT / SERVER | Task-T task message | `extension.name` | string | `task-t` | Required | Extension name (enum) |
 | | | | | `task.type` | string | Low-cardinality task type (e.g. `diagnosis`) | Required | Task type |
 | | | | | `task.object` | string | Free string | Optional | Task object / goal |
+| | | | | `task.status` | string | Conventional `completed` / `failed` / `cancelled` | Optional | Task terminal state, written when message handling ends; determines the task outcome |
 | `SendMessage` / `SendStreamingMessage` (`extension.name` = `negotiation-t`) | a2a | CLIENT / SERVER | Negotiation-T negotiation message | `extension.name` | string | `negotiation-t` | Required | Extension name (enum) |
 | | | | | `negotiation.id` | string | Negotiation process identifier | Optional | Negotiation ID |
 | | | | | `negotiation.round` | integer | Positive integer | Optional | Current negotiation round |
@@ -178,9 +187,11 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 | `SendMessage` / `SendStreamingMessage` (`extension.name` = `notification-t`) | a2a | CLIENT / SERVER | Notification-T notification message | `extension.name` | string | `notification-t` | Required | Extension name (enum) |
 | | | | | `notification.topic` | string | Low-cardinality notification topic | Optional | Notification topic |
 | | | | | `push.notification.url` | string | URL | Optional | Push notification callback URL |
+| | | | | `notification.result` | string | Conventional `sent` / `failed` | Optional | Notification delivery result, written when message handling ends; determines the notification outcome |
 | `SendMessage` / `SendStreamingMessage` (`extension.name` = `authorization-t`) | a2a | CLIENT / SERVER | Authorization-T authorization message | `extension.name` | string | `authorization-t` | Required | Extension name (enum) |
 | | | | | `authorization.stage` | string | E.g. `preauthorize` / `execute` / `manual-review` | Optional | Authorization stage |
 | | | | | `authorization.policy.operation.type` | string | Conventional `add` / `modify` / `delete` | Optional | Authorization policy operation type |
+| | | | | `authorization.result` | string | Conventional `allowed` / `denied`; record `error` for failed execution | Optional | Authorization decision, written when message handling ends; determines whether the authorization passed |
 
 ### Log
 
@@ -191,6 +202,7 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 | `message`<br>(`extension.name` = `task-t`) | openan | Task-T task message log | `extension.name` | string | `task-t` | Required | Extension name (enum) |
 | | | | `task.type` | string | Low-cardinality task type | Required | Task type |
 | | | | `task.object` | string | Free string | Optional | Task object / goal |
+| | | | `task.status` | string | Conventional `completed` / `failed` / `cancelled` | Optional | Task terminal state, written when message handling ends; determines the task outcome |
 | `message`<br>(`extension.name` = `negotiation-t`) | openan | Negotiation-T negotiation message log | `extension.name` | string | `negotiation-t` | Required | Extension name (enum) |
 | | | | `negotiation.id` | string | Negotiation process identifier | Optional | Negotiation ID |
 | | | | `negotiation.round` | integer | Positive integer | Optional | Current negotiation round |
@@ -201,9 +213,11 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 | `message`<br>(`extension.name` = `notification-t`) | openan | Notification-T notification message log | `extension.name` | string | `notification-t` | Required | Extension name (enum) |
 | | | | `notification.topic` | string | Low-cardinality notification topic | Optional | Notification topic |
 | | | | `push.notification.url` | string | URL | Optional | Push notification callback URL |
+| | | | `notification.result` | string | Conventional `sent` / `failed` | Optional | Notification delivery result, written when message handling ends; determines the notification outcome |
 | `message`<br>(`extension.name` = `authorization-t`) | openan | Authorization-T authorization message log | `extension.name` | string | `authorization-t` | Required | Extension name (enum) |
 | | | | `authorization.stage` | string | E.g. `preauthorize` / `execute` / `manual-review` | Optional | Authorization stage |
 | | | | `authorization.policy.operation.type` | string | Conventional `add` / `modify` / `delete` | Optional | Authorization policy operation type |
+| | | | `authorization.result` | string | Conventional `allowed` / `denied`; record `error` for failed execution | Optional | Authorization decision, written when message handling ends; determines whether the authorization passed |
 
 ## Agent
 
@@ -234,7 +248,8 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 |---|---|---|---|---|---|---|---|---|
 | `substep.<name>` | openan | INTERNAL | Agent substep span; the name is the prefix plus the substep name | `gen_ai.agent.name` | string | Agent name (low cardinality) | Required | Agent name |
 | | | | | `substep.name` | string | Substep name (defined by agent code) | Required | Substep name |
-| | | | | `substep.status` | string | Runtime state (`active` / `running` / `completed`) | Required | Substep execution state |
+| | | | | `substep.status` | string | Runtime state (`active` / `running`); updated to the terminal state `success` / `failed` at the end | Required | Substep execution state; the terminal state is written at the end to determine the substep outcome |
+| | | | | `substep.automated` | boolean | `true` / `false` | Optional | Whether the substep completed without human intervention; `false` means the substep required or triggered human intervention (e.g. on-site dispatch) and explains `workflow.automated=false` of the owning workflow |
 
 ### Log
 
@@ -246,6 +261,7 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 | | | | `agent.state` | string | E.g. `running` / `completed` | Required | Agent lifecycle state |
 | `substep` | openan | Agent substep event log | `gen_ai.agent.name` | string | Agent name (low cardinality) | Required | Agent name |
 | | | | `substep.name` | string | Substep name | Required | Substep name |
-| | | | `substep.status` | string | Runtime state | Required | Substep execution state |
+| | | | `substep.status` | string | Runtime state (`active` / `running`); updated to the terminal state `success` / `failed` at the end | Required | Substep execution state; the terminal state is written at the end to determine the substep outcome |
 | | | | `workflow.step.name` | string | Step name | Optional | Related workflow step name |
 | | | | `workflow.step.id` | string | Step identifier | Optional | Related workflow step ID |
+| | | | `substep.automated` | boolean | `true` / `false` | Optional | Whether the substep completed without human intervention; `false` explains `workflow.automated=false` of the owning workflow |
