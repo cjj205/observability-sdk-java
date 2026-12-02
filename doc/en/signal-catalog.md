@@ -1,6 +1,6 @@
 # Signal Catalog
 
-The SDK's built-in observability signals are grouped into three chapters — Workflow, A2A-T, and Agent — and each chapter is split into Metric, Trace, and Log tables. Signal attributes are broken out into individual rows that give the type, value range, and meaning of each attribute. Business metrics derived from these signals in a progressive layout, together with their sources, are covered separately in the [Business Metrics View](business-metrics-view.md).
+The SDK's built-in observability signals are grouped into three chapters — Workflow, A2A-T, and Agent — and each chapter is split into Metric, Trace, and Log tables. Signal attributes are broken out into individual rows that give the type, value range, and meaning of each attribute. Business metrics derived from these signals, organized along the Workflow / A2A-T / Agent execution dimensions, together with their sources, are covered separately in the [Business Metrics View](business-metrics-view.md).
 
 ## Signal Count Summary
 
