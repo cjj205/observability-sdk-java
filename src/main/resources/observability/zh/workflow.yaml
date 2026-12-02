@@ -11,7 +11,7 @@ attributes:
   workflow.automated: {otel_name: gen_ai.agent.a2at.workflow.automated, type: boolean, source: openan, value_range: 'true / false', description: '本次执行是否全程无人工介入，由应用在终态时打标'}
   workflow.step.name: {otel_name: gen_ai.agent.a2at.workflow.step.name, type: string, source: openan, value_range: '自由字符串，步骤名（高基数）', description: '工作流步骤名称'}
   workflow.step.id: {otel_name: gen_ai.agent.a2at.workflow.step.id, type: string, source: openan, value_range: '自由字符串，步骤标识', description: '步骤标识'}
-  workflow.step.status: {otel_name: gen_ai.agent.a2at.workflow.step.status, type: string, source: openan, value_range: 'Metric 维度约定 success/failed；Trace/Log 运行态（active/running/completed）', description: '步骤执行状态；Metric 维度约定取终态 success/failed，Trace/Log 为运行态（active/running/completed）'}
+  workflow.step.status: {otel_name: gen_ai.agent.a2at.workflow.step.status, type: string, source: openan, value_range: 'Metric 维度约定 success/failed；Trace/Log 进行中为运行态（active/running），结束时更新为终态 success/failed', description: '步骤执行状态；Metric 维度取终态 success/failed，Trace/Log 进行中为运行态，结束时由应用更新为同一终态，用于在 Trace / Log 中判定步骤成败'}
   workflow.step.owner_agent: {otel_name: gen_ai.agent.a2at.workflow.step.owner_agent, type: string, source: openan, value_range: 'Agent 名称', description: '负责执行该步骤的 Agent 名称'}
   workflow.step.automated: {otel_name: gen_ai.agent.a2at.workflow.step.automated, type: boolean, signals: SL, source: openan, value_range: 'true / false', description: '本步骤是否无需人工介入即完成；false 表示该步骤需要或触发了人工介入（如转人工上站），仅用于解释所属 Workflow 的 workflow.automated=false，不参与自动化率计算'}
   gen_ai.agent.name: {otel_name: gen_ai.agent.name, type: string, source: gen_ai, value_range: '自由字符串，Agent 名（低基数）', description: 'Agent 名称，OTel GenAI 标准属性，建议低基数'}

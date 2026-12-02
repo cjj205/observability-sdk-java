@@ -49,10 +49,10 @@ Create a Client or Server span for an A2A request. A2A-T messages and logs requi
 
 | `extension.name` | Example attributes |
 |---|---|
-| `task-t` | `task.type`, `task.object` |
+| `task-t` | `task.type`, `task.object`, `task.status` (terminal state) |
 | `negotiation-t` | `negotiation.id`, `negotiation.round`, `negotiation.result`, `negotiation.performative` |
-| `notification-t` | `notification.topic`, `push.notification.url` |
-| `authorization-t` | `authorization.stage`, `authorization.policy.operation.type` |
+| `notification-t` | `notification.topic`, `push.notification.url`, `notification.result` (terminal state) |
+| `authorization-t` | `authorization.stage`, `authorization.policy.operation.type`, `authorization.result` (terminal state) |
 
 Task-T spans, logs, `task.duration`, and `task.count` all require a non-blank `task.type`.
 
@@ -63,9 +63,12 @@ try (var span = observe.trace("SendMessage", SignalKind.CLIENT, task)) {
         "diagnosis completed", task, span);
     observe.metric("task.duration", 42_000, Map.of("task.type", "diagnosis"));
     observe.metric("task.count", 1, Map.of("task.type", "diagnosis"));
+    span.attributes(Map.of("task.status", "completed"));
     span.ok();
 }
 ```
+
+When message handling ends, write the terminal state to the Span with `span.attributes`: `task.status` for Task-T (`completed` / `failed` / `cancelled`), `notification.result` for Notification-T (`sent` / `failed`), and `authorization.result` for Authorization-T (`allowed` / `denied` / `error`); the values are the same as in metric dimensions. The business view uses them to determine the outcome of each A2A-T message directly from the run's Trace.
 
 ### 3.2 Workflow
 
@@ -81,11 +84,12 @@ try (var workflowSpan = observe.trace("workflow", SignalKind.INTERNAL, workflow)
     var step = Map.of(
         "workflow.step.name", "retrieve-alarms",
         "workflow.step.id", "step-1",
-        "workflow.step.status", "completed");
+        "workflow.step.status", "running");
     try (var stepSpan = observe.trace("step.retrieve-alarms", SignalKind.INTERNAL, step)) {
         observe.metric("step.duration", 75, Map.of(
             "workflow.step.status", "success",
             "gen_ai.agent.name", "diagnosis-agent"));
+        stepSpan.attributes(Map.of("workflow.step.status", "success"));
         stepSpan.ok();
     }
     observe.metric("workflow.duration", 180, Map.of(
@@ -95,7 +99,7 @@ try (var workflowSpan = observe.trace("workflow", SignalKind.INTERNAL, workflow)
 }
 ```
 
-`workflow.duration` and `workflow.count` require `workflow.type` and `workflow.status`; `step.duration` and `step.count` require the step outcome `workflow.step.status` (convention `success` / `failed`) and `gen_ai.agent.name`—metrics use the terminal state while traces use the running state. The optional boolean attribute `workflow.automated` (`true` means no human intervention) is accepted by `workflow.duration`, `workflow.count`, and the `workflow` Trace / Log, and drives the automation rate; a run without it counts as not automated. Step and substep Trace / Log may carry the optional boolean attributes `workflow.step.automated` / `substep.automated` (`false` means the step required or triggered human intervention, e.g. on-site dispatch); they only explain in the trace why a run has `workflow.automated=false`, are not metric dimensions, and do not feed the automation rate.
+`workflow.duration` and `workflow.count` require `workflow.type` and `workflow.status`; `step.duration` and `step.count` require the step outcome `workflow.step.status` (convention `success` / `failed`) and `gen_ai.agent.name`. On the step Trace / Log the status is a runtime state (`active` / `running`) while the step runs; at the end, update it to the same terminal state `success` / `failed` with `stepSpan.attributes` (likewise for substeps, writing `substep.status`). A Span whose terminal state was never updated keeps its runtime value, and the business view can only fall back to the Span status (error) to determine the outcome. The optional boolean attribute `workflow.automated` (`true` means no human intervention) is accepted by `workflow.duration`, `workflow.count`, and the `workflow` Trace / Log, and drives the automation rate; a run without it counts as not automated. Step and substep Trace / Log may carry the optional boolean attributes `workflow.step.automated` / `substep.automated` (`false` means the step required or triggered human intervention, e.g. on-site dispatch); they only explain in the trace why a run has `workflow.automated=false`, are not metric dimensions, and do not feed the automation rate.
 
 ### 3.3 Agent
 
@@ -105,7 +109,7 @@ An agent substep trace uses `substep.<substep-name>` and requires the agent name
 var substep = Map.of(
     "gen_ai.agent.name", "diagnosis-agent",
     "substep.name", "retrieve-alarms",
-    "substep.status", "completed");
+    "substep.status", "running");
 try (var span = observe.trace("substep.retrieve-alarms", SignalKind.INTERNAL, substep)) {
     observe.metric("substep.duration", 50, Map.of(
         "substep.status", "success", "gen_ai.agent.name", "diagnosis-agent"));
@@ -119,6 +123,7 @@ try (var span = observe.trace("substep.retrieve-alarms", SignalKind.INTERNAL, su
         "gen_ai.agent.name", "diagnosis-agent",
         "agent.skills", List.of("alarm-search"),
         "agent.state", "completed"), span);
+    span.attributes(Map.of("substep.status", "success"));
     span.ok();
 }
 ```

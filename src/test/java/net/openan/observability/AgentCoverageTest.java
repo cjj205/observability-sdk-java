@@ -88,6 +88,27 @@ class AgentCoverageTest {
         }
     }
 
+    @Test void exportsTheSubstepTerminalStateOnTraceAndLog() {
+        var spans = InMemorySpanExporter.create();
+        var logs = InMemoryLogRecordExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder()
+            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
+            .setLoggerProvider(SdkLoggerProvider.builder().addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build())
+            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(InMemoryMetricReader.create()).build()).build()) {
+            var observe = new Observability(sdk);
+            var status = AttributeKey.stringKey(Definitions.PREFIX + "substep.status");
+            var span = observe.trace("substep.execute-task", SignalKind.INTERNAL, Map.of(
+                "gen_ai.agent.name", "diagnosis-agent", "substep.name", "execute-task", "substep.status", "running"));
+            span.attributes(Map.of("substep.status", "failed"));
+            observe.log("substep", LogSeverity.ERROR, "substep failed", Map.of(
+                "gen_ai.agent.name", "diagnosis-agent", "substep.name", "execute-task", "substep.status", "failed"), span);
+            span.error();
+            span.end();
+            assertEquals("failed", spans.getFinishedSpanItems().get(0).getAttributes().get(status));
+            assertEquals("failed", logs.getFinishedLogRecordItems().get(0).getAttributes().get(status));
+        }
+    }
+
     @Test void exportsTheSubstepAutomationFlagOnTraceAndLogOnly() {
         var spans = InMemorySpanExporter.create();
         var logs = InMemoryLogRecordExporter.create();
