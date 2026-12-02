@@ -62,7 +62,7 @@ class A2ACoverageTest {
         }
     }
 
-    @Test void exportsA2AAttributesAndLinkedSubscribeSpans() {
+    @Test void exportsA2AAttributesAndParentedStreamAndSubscribeSpans() {
         var spans = InMemorySpanExporter.create();
         try (var sdk = tracingSdk(spans)) {
             var observe = new Observability(sdk);
@@ -83,23 +83,25 @@ class A2ACoverageTest {
             assertEquals(6, spans.getFinishedSpanItems().size());
             var event = spans.getFinishedSpanItems().get(0);
             assertEquals("SendStreamingMessage-event", event.getName());
+            assertEquals(Span.fromContext(entry.context()).getSpanContext(), event.getParentSpanContext());
+            assertTrue(event.getLinks().isEmpty());
             assertEquals(true, event.getAttributes().get(AttributeKey.booleanKey("gen_ai.agent.a2at.artifact.append")));
             assertEquals("working", event.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.task.status.state")));
             var subscribeEvent = spans.getFinishedSpanItems().get(1);
             assertEquals("SubscribeToTask-event", subscribeEvent.getName());
-            assertFalse(subscribeEvent.getParentSpanContext().isValid());
-            assertEquals(Span.fromContext(subscription.context()).getSpanContext(), subscribeEvent.getLinks().get(0).getSpanContext());
+            assertEquals(Span.fromContext(subscription.context()).getSpanContext(), subscribeEvent.getParentSpanContext());
+            assertTrue(subscribeEvent.getLinks().isEmpty());
             assertEquals("status update", subscribeEvent.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.streaming-event")));
             var subscribeEnd = spans.getFinishedSpanItems().get(2);
             assertEquals("SubscribeToTask-end", subscribeEnd.getName());
-            assertFalse(subscribeEnd.getParentSpanContext().isValid());
-            assertEquals(Span.fromContext(subscription.context()).getSpanContext(), subscribeEnd.getLinks().get(0).getSpanContext());
+            assertEquals(Span.fromContext(subscription.context()).getSpanContext(), subscribeEnd.getParentSpanContext());
+            assertTrue(subscribeEnd.getLinks().isEmpty());
             assertEquals("status", spans.getFinishedSpanItems().get(4).getAttributes()
                 .get(AttributeKey.stringKey("gen_ai.agent.a2a.push_notification.event_kind")));
         }
     }
 
-    @Test void combinesA2AAndTaskAttributesAndLinksStreamEvent() {
+    @Test void combinesA2AAndTaskAttributesAndParentsStreamEvent() {
         var spans = InMemorySpanExporter.create();
         try (var sdk = tracingSdk(spans)) {
             var observe = new Observability(sdk);
@@ -117,8 +119,8 @@ class A2ACoverageTest {
 
             var event = spans.getFinishedSpanItems().get(0);
             var parent = spans.getFinishedSpanItems().get(1);
-            assertEquals(parent.getSpanContext(), event.getLinks().get(0).getSpanContext());
-            assertFalse(event.getParentSpanContext().isValid());
+            assertEquals(parent.getSpanContext(), event.getParentSpanContext());
+            assertTrue(event.getLinks().isEmpty());
             assertEquals("status update", event.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.streaming-event")));
             var stored = parent.getAttributes();
             assertEquals(Set.of("gen_ai.agent.a2a.operation.name", "gen_ai.agent.a2a.task_id", "gen_ai.agent.a2a.context_id",

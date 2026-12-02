@@ -140,15 +140,15 @@ try (var child = observe.trace("SendMessage", SignalKind.SERVER, attributes, par
 
 End each asynchronous span when its operation completes, and manage the parent operation's lifetime accordingly. Across processes, call `TraceContextPropagation.inject()` on the sender and `extractToCurrent()` on the receiver before creating the server span. See the `TraceContextPropagation` section below.
 
-#### Links for stream events and errors
+#### Parent spans for stream events and errors
 
-`SendStreamingMessage-event` and `SendStreamingMessage-end` start independent root spans. They link to the valid span from the explicit parent handle or current context through a Span Link.
+`SendStreamingMessage-event`, `SendStreamingMessage-end`, `SubscribeToTask-event`, and `SubscribeToTask-end` use the explicit parent handle or current context as their parent. With a valid context, each span shares the call's trace ID and appears in its parent trace tree. Without a valid context, it starts a root span.
 
 | `SignalKind` | Use |
 |---|---|
 | `INTERNAL` | Workflow, step, and agent substep |
 | `CLIENT` | A2A caller and stream event |
-| `SERVER` | A2A receiver; stream event and stream error are not allowed |
+| `SERVER` | A2A receiver and stream event / end |
 | `PRODUCER` / `CONSUMER` | Present in the enum; current trace definitions do not accept them |
 
 ```java

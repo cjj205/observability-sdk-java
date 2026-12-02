@@ -25,8 +25,8 @@ The app creates one Task-T Span, a linked message Log, and the `task.duration` a
 signal family through three workflow-rooted business scenarios. Each scenario has its own
 task, context, and message identifiers. Workflow, Step, Agent Substep, and synchronous A2A
 client/server spans use parent-child relationships. Logs are attached to their corresponding
-business span. Streaming event and end spans are intentionally emitted as Span Links, which
-is the SDK's configured model for asynchronous stream events.
+business span. Streaming and subscription event and end spans are children of their call span
+when a valid context is available.
 
 ```text
 Workflow: a2a-execution (completed)
@@ -34,8 +34,8 @@ Workflow: a2a-execution (completed)
    ├─ GetExtendedAgentCard
    ├─ Authorization-T → Task-T SendMessage CLIENT → SERVER
    ├─ SendStreamingMessage CLIENT → SERVER → stream negotiation
-   │  ├─ SendStreamingMessage-event  -- Span Link --> stream client
-   │  └─ SendStreamingMessage-end    -- Span Link --> stream client
+   │  ├─ SendStreamingMessage-event  (child span)
+   │  └─ SendStreamingMessage-end    (child span)
    ├─ Negotiation-T message and stream exchange
    └─ Notification-T message and stream exchange
 

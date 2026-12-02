@@ -189,14 +189,14 @@ traces:
     trace_descriptions:
       SendMessage: 'Agent 间同步消息调用，客户端/服务端各记录一侧；携带 extension.name 时并入对应扩展属性'
       SendStreamingMessage: 'Agent 间流式调用整体区间（父 Span，两侧均产生 -event / -end 子 Span）；携带 extension.name 时并入对应扩展属性'
-      SendStreamingMessage-event: '流式响应中的单个事件，独立根 Span，以 Span Link 关联发起方'
-      SendStreamingMessage-end: '流式调用结束或异常终止，独立根 Span，以 Span Link 关联发起方'
+      SendStreamingMessage-event: '流式响应中的单个事件；有有效调用上下文时作为调用 Span 的子 Span'
+      SendStreamingMessage-end: '流式调用结束或异常终止；有有效调用上下文时作为调用 Span 的子 Span'
       GetTask: 'A2A 任务查询'
       CancelTask: 'A2A 任务取消'
       ListTasks: 'A2A 任务列举'
       SubscribeToTask: 'A2A 任务订阅（父 Span，两侧均产生 -event / -end 子 Span）'
-      SubscribeToTask-event: '订阅推送的单个事件，独立根 Span，以 Span Link 关联发起方'
-      SubscribeToTask-end: '订阅结束或异常终止，独立根 Span，以 Span Link 关联发起方'
+      SubscribeToTask-event: '订阅推送的单个事件；有有效调用上下文时作为订阅 Span 的子 Span'
+      SubscribeToTask-end: '订阅结束或异常终止；有有效调用上下文时作为订阅 Span 的子 Span'
       CreateTaskPushNotificationConfig: '创建任务推送通知配置'
       GetTaskPushNotificationConfig: '查询任务推送通知配置'
       ListTaskPushNotificationConfigs: '列举任务推送通知配置'
@@ -209,7 +209,7 @@ traces:
       allowed: [operation.name, task_id, context_id, message_id, role, extensions, parts.number, config_id, request, response, error.type, gen_ai.provider.name, gen_ai.operation.name, gen_ai.agent.name, gen_ai.agent.id, gen_ai.agent.version, push_notification.event_kind, transport, protocol.version, gen_ai.response.model, usage.input_tokens, usage.output_tokens]
       required: []
     stream_event_attributes:
-      allowed: [operation.name, task_id, context_id, message_id, role, extensions, parts.number, config_id, request, response, error.type, streaming-event, gen_ai.provider.name, gen_ai.operation.name, gen_ai.agent.name, gen_ai.agent.id, gen_ai.agent.version, task.status.state, artifact.name, artifact.append, artifact.last_chunk, gen_ai.response.model, usage.input_tokens, usage.output_tokens]
+      allowed: [operation.name, task_id, context_id, message_id, role, extensions, parts.number, config_id, request, response, error.type, streaming-event, gen_ai.provider.name, gen_ai.operation.name, gen_ai.agent.name, gen_ai.agent.id, gen_ai.agent.version, task.status.state, artifact.name, artifact.append, artifact.last_chunk, transport, protocol.version, gen_ai.response.model, usage.input_tokens, usage.output_tokens]
       required: []
 
 logs:

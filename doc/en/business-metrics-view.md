@@ -103,8 +103,8 @@ All A2A protocol Spans under the run's Trace (including those without an extensi
 | Call duration | Duration of each A2A protocol Span, by `operation.name` | A2A protocol Spans | Trace aggregation |
 | Call error count | Number of calls whose Span status is error, grouped by `error.type` | A2A protocol Spans | Trace aggregation |
 | Call error rate | Call error count ÷ protocol call count, grouped by `operation.name` | A2A protocol Spans | Trace aggregation |
-| Streaming event count | Number of `-event` Spans of `SendStreamingMessage`, linked by Span Link | `SendStreamingMessage*` Trace | Trace aggregation |
-| Streaming time to first event | Time from the start of the streaming parent Span to the start of the first `-event` Span (linked by Span Link) | `SendStreamingMessage` / `-event` Trace | Trace aggregation |
+| Streaming event count | Number of child `-event` Spans under `SendStreamingMessage` | `SendStreamingMessage*` Trace | Trace aggregation |
+| Streaming time to first event | Time from the start of the streaming parent Span to the start of its first child `-event` Span | `SendStreamingMessage` / `-event` Spans in one Trace | Trace aggregation |
 | Push notification count | Number of `SendPushNotification` Spans and, among them, the number whose Span status is error | `SendPushNotification` Trace | Trace aggregation |
 | Call tokens | Sum of `usage.input_tokens` / `usage.output_tokens` per call by `task_id` / `message_id`, refinable by `gen_ai.provider.name` / `gen_ai.response.model` | A2A protocol Spans | Trace aggregation |
 
@@ -149,7 +149,7 @@ One agent in the run (`gen_ai.agent.name="<name>"`).
 | Percentile aggregation | Prometheus/Thanos | Sum `_bucket` over the whole period, then compute p50 / p95 / p99 with `histogram_quantile` |
 | Cross-metric ratio | Prometheus/Thanos | Divide series from different metrics after `increase()` over the whole period |
 | Exemplar query | Prometheus | Query `/api/v1/query_exemplars` by `trace_id` to get the Histogram / Counter samples of the run and their terminal-state dimensions (`workflow.step.status` / `task.status` / `notification.result` / `authorization.result`); available only within a short window |
-| Trace aggregation | Jaeger | Locate the root Span by `workflow.id` and count the Spans under its Trace, with their durations and statuses; independent root Spans (`-event` / `-end`) are linked by Span Link |
+| Trace aggregation | Jaeger | Locate the root Span by `workflow.id` and count the Spans under its Trace, with their durations and statuses; `-event` / `-end` Spans are children of the streaming / subscription call and are correlated through parent-child trace context, and A2A calls are correlated by `task_id` |
 
 ## Cross-dimension drill-down
 

@@ -32,7 +32,6 @@ import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.api.metrics.Meter;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanBuilder;
-import io.opentelemetry.api.trace.SpanContext;
 import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Context;
@@ -74,7 +73,8 @@ public final class Observability {
      */
     public ObservationSpan trace(String name, SignalKind kind, Map<String, ?> attributes) { return trace(name, kind, attributes, null); }
     /**
-     * Starts a trace span using an explicit parent. Streaming / subscription event and end signals add the parent as a span link.
+     * Starts a trace span using an explicit parent or the current context. Streaming and subscription event spans use
+     * that context as their parent.
      *
      * @return a span handle; it is safe to close even when the requested signal is rejected
      */
@@ -82,7 +82,6 @@ public final class Observability {
         if (!enabled.get()) return ObservationSpan.noop();
         Context context = parent == null ? Context.current() : parent.context();
         try {
-            boolean linked = Definitions.linkedSpan(name);
             boolean clientOnly = Definitions.A2A_CLIENT_ONLY_SPAN_NAMES.contains(name);
             boolean serverOnly = Definitions.A2A_SERVER_ONLY_SPAN_NAMES.contains(name);
             boolean a2a = Definitions.A2A_SPAN_NAMES.contains(name);
@@ -93,19 +92,13 @@ public final class Observability {
                 Definitions.Signal extension = AttributesConverter.selectOptionalSignal(attributes, Definitions.SPANS);
                 definition = Definitions.span(name, extension);
             } else {
-                if (kind != SignalKind.INTERNAL || linked) throw new IllegalArgumentException();
+                if (kind != SignalKind.INTERNAL) throw new IllegalArgumentException();
                 definition = Definitions.namedTrace(name);
                 if (definition == null) throw new IllegalArgumentException();
             }
             Attributes attrs = AttributesConverter.convertSignal(attributes, 'S', definition, true);
             SpanBuilder builder = tracer.spanBuilder(name).setSpanKind(SpanKind.valueOf(kind.name())).setAllAttributes(attrs);
-            if (linked) {
-                builder.setNoParent();
-                SpanContext link = Span.fromContext(context).getSpanContext();
-                if (link.isValid()) builder.addLink(link);
-            } else {
-                builder.setParent(context);
-            }
+            builder.setParent(context);
             Span span = builder.startSpan();
             return new ObservationSpan(span, context, definition);
         } catch (RuntimeException e) {
@@ -184,7 +177,10 @@ public final class Observability {
             var record = logger.logRecordBuilder().setSeverity(Severity.valueOf(severity.name()))
                 .setBody(AttributesConverter.clean(body)).setAllAttributes(logAttributes)
                 .setContext(context == null ? Context.current() : context);
-            if (eventName != null && !eventName.isBlank()) record.setEventName(AttributesConverter.clean(eventName));
+            if (eventName != null && !eventName.isBlank()) {
+                String cleanedEventName = AttributesConverter.clean(eventName);
+                record.setEventName(cleanedEventName).setAttribute("event.name", cleanedEventName);
+            }
             if (timestamp != null) record.setTimestamp(timestamp);
             record.emit();
         } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation general log rejected"); }
@@ -195,7 +191,8 @@ public final class Observability {
             Definitions.Signal definition = Definitions.MESSAGE_LOG.equals(name)
                 ? AttributesConverter.selectSignal(attributes, Definitions.LOGS) : Definitions.namedLog(name);
             if (definition == null) throw new IllegalArgumentException();
-            Attributes attrs = AttributesConverter.convertSignal(attributes, 'L', definition, true);
+            Attributes attrs = AttributesConverter.convertSignal(attributes, 'L', definition, true).toBuilder()
+                .put("event.name", AttributesConverter.clean(name)).build();
             logger.logRecordBuilder().setEventName(name).setSeverity(Severity.valueOf(severity.name()))
                 .setBody(AttributesConverter.clean(body)).setAllAttributes(attrs).setContext(context).emit();
         } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation log rejected"); }
