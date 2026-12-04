@@ -33,6 +33,7 @@ public final class AttributesConverter {
     private static final Pattern CREDENTIAL = Pattern.compile("(?i)(bearer\\s+)[^\\s,;\\\"']+|((?:token|password|passwd|secret|api[_-]?key|authorization)[\\\"']?\\s*[:=]\\s*[\\\"']?(?:bearer\\s+)?)[^\\s,;\\\"']+" );
     private static final Pattern QUOTED_CREDENTIAL = Pattern.compile("(?i)((?:token|password|passwd|secret|api[_-]?key|authorization)[\"']?\\s*[:=]\\s*)(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')");
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\\\"']+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SENSITIVE_KEY = Pattern.compile("(?i)(?:^|[._-])(?:authorization|token|password|passwd|secret|api[_-]?key)(?:$|[._-])");
     public static String clean(String value) {
         return clean(value, 2048, false);
     }
@@ -54,43 +55,43 @@ public final class AttributesConverter {
         } catch (Exception e) { return "[REDACTED_URL]"; }
     }
     public static Attributes convert(Map<String, ?> input, char signal, Set<String> dimensions) {
-        if (input == null) throw new IllegalArgumentException();
+        if (input == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
         AttributesBuilder output = Attributes.builder();
         Set<String> seen = new HashSet<>();
         for (Map.Entry<String, ?> item : input.entrySet()) {
-            if (item.getKey() == null) throw new IllegalArgumentException();
+            if (item.getKey() == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ATTRIBUTE);
             String rawKey = item.getKey();
             String key = rawKey.startsWith(Definitions.A2A_PREFIX)
                 ? rawKey.substring(Definitions.A2A_PREFIX.length()) : Definitions.shortName(rawKey);
             Definitions.Attribute definition = Definitions.attribute(key);
             if (definition == null || (!rawKey.equals(key) && !rawKey.equals(definition.name()))
-                || !seen.add(key) || definition.signals().indexOf(signal) < 0 || (dimensions != null && !dimensions.contains(key))) throw new IllegalArgumentException();
+                || !seen.add(key) || definition.signals().indexOf(signal) < 0 || (dimensions != null && !dimensions.contains(key))) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ATTRIBUTE);
             Object value = item.getValue();
             if (definition.type() == Definitions.AttributeType.INTEGER) {
-                if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) throw new IllegalArgumentException();
+                if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE);
                 long number = ((Number) value).longValue();
-                if (key.equals("parts.number") && number < 0) throw new IllegalArgumentException();
+                if (key.equals("parts.number") && number < 0) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
                 output.put(definition.name(), number);
             } else if (definition.type() == Definitions.AttributeType.BOOLEAN) {
-                if (!(value instanceof Boolean)) throw new IllegalArgumentException();
+                if (!(value instanceof Boolean)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE);
                 output.put(definition.name(), (Boolean) value);
             } else if (definition.type() == Definitions.AttributeType.STRING_ARRAY) {
-                if (!(value instanceof java.util.List<?> values) || values.isEmpty()) throw new IllegalArgumentException();
+                if (!(value instanceof java.util.List<?> values) || values.isEmpty()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
                 java.util.List<String> cleaned = new java.util.ArrayList<>();
                 for (Object valueItem : values) {
-                    if (!(valueItem instanceof String text) || text.isBlank()) throw new IllegalArgumentException();
+                    if (!(valueItem instanceof String text) || text.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
                     cleaned.add(clean(text));
                 }
                 output.put(io.opentelemetry.api.common.AttributeKey.stringArrayKey(definition.name()), cleaned);
             } else {
-                if (!(value instanceof String)) throw new IllegalArgumentException();
+                if (!(value instanceof String)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE);
                 String s = (String) value;
                 if (!definition.values().isEmpty()) {
                     s = s.toLowerCase(Locale.ROOT);
-                    if (!definition.values().contains(s)) throw new IllegalArgumentException();
+                    if (!definition.values().contains(s)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
                 }
-                if (key.equals("gen_ai.system") && !s.equals("a2a")) throw new IllegalArgumentException();
-                if (key.equals("operation.name") && s.isBlank()) throw new IllegalArgumentException();
+                if (key.equals("gen_ai.system") && !s.equals("a2a")) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
+                if (key.equals("operation.name") && s.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
                 output.put(definition.name(), key.equals("request") || key.equals("response") ? cleanPayload(s) : clean(s));
             }
         }
@@ -100,47 +101,48 @@ public final class AttributesConverter {
         if (input == null) return Attributes.empty();
         AttributesBuilder output = Attributes.builder();
         for (Map.Entry<String, ?> item : input.entrySet()) {
-            if (item.getKey() == null || item.getKey().isBlank() || item.getValue() == null) throw new IllegalArgumentException();
+            if (item.getKey() == null || item.getKey().isBlank() || item.getValue() == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
             String key = item.getKey();
             Object value = item.getValue();
-            if (value instanceof String text) output.put(key, clean(text));
+            if (SENSITIVE_KEY.matcher(key).find()) output.put(key, "[REDACTED]");
+            else if (value instanceof String text) output.put(key, clean(text));
             else if (value instanceof Boolean flag) output.put(key, flag);
             else if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) output.put(key, ((Number) value).longValue());
             else if (value instanceof Float || value instanceof Double) {
                 double number = ((Number) value).doubleValue();
-                if (!Double.isFinite(number)) throw new IllegalArgumentException();
+                if (!Double.isFinite(number)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
                 output.put(key, number);
             } else if (value instanceof java.util.List<?> values) {
                 java.util.List<String> cleaned = new java.util.ArrayList<>();
                 for (Object itemValue : values) {
-                    if (!(itemValue instanceof String text)) throw new IllegalArgumentException();
+                    if (!(itemValue instanceof String text)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
                     cleaned.add(clean(text));
                 }
                 output.put(io.opentelemetry.api.common.AttributeKey.stringArrayKey(key), cleaned);
-            } else throw new IllegalArgumentException();
+            } else throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE);
         }
         return output.build();
     }
     public static Definitions.Signal selectSignal(Map<String, ?> input, Map<String, Definitions.Signal> definitions) {
         Definitions.Signal definition = selectOptionalSignal(input, definitions);
-        if (definition == null) throw new IllegalArgumentException();
+        if (definition == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_EXTENSION);
         return definition;
     }
     public static Definitions.Signal selectOptionalSignal(Map<String, ?> input, Map<String, Definitions.Signal> definitions) {
-        if (input == null) throw new IllegalArgumentException();
+        if (input == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
         Object extension = null;
         boolean found = false;
         for (Map.Entry<String, ?> entry : input.entrySet()) {
             if (entry.getKey() != null && Definitions.shortName(entry.getKey()).equals("extension.name")) {
-                if (found) throw new IllegalArgumentException();
+                if (found) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
                 found = true;
                 extension = entry.getValue();
             }
         }
         if (!found) return null;
-        if (!(extension instanceof String)) throw new IllegalArgumentException();
+        if (!(extension instanceof String)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
         Definitions.Signal definition = definitions.get(((String) extension).toLowerCase(Locale.ROOT));
-        if (definition == null) throw new IllegalArgumentException();
+        if (definition == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_EXTENSION);
         return definition;
     }
     public static Attributes convertSignal(Map<String, ?> input, char signal, Definitions.Signal definition, boolean requireFields) {
@@ -148,13 +150,13 @@ public final class AttributesConverter {
         if (requireFields) {
             for (String key : definition.required()) {
                 if (attributes.asMap().keySet().stream().noneMatch(attribute -> attribute.getKey().equals(Definitions.attributeName(key))))
-                    throw new IllegalArgumentException();
+                    throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE);
             }
         }
         String extension = attributes.get(io.opentelemetry.api.common.AttributeKey.stringKey(Definitions.PREFIX + "extension.name"));
         String taskType = attributes.get(io.opentelemetry.api.common.AttributeKey.stringKey(Definitions.PREFIX + "task.type"));
         if (extension != null && !extension.equals(definition.extension()) || taskType != null && taskType.isBlank())
-            throw new IllegalArgumentException();
+            throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
         return attributes;
     }
     private AttributesConverter() {}

@@ -31,6 +31,41 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class GeneralLogCoverageTest {
+    @Test void redactsGeneralLogCredentialAttributes() {
+        var logs = InMemoryLogRecordExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder().setLoggerProvider(SdkLoggerProvider.builder()
+            .addLogRecordProcessor(SimpleLogRecordProcessor.create(logs)).build()).build()) {
+            new Observability(sdk).logRecord(LogSeverity.INFO, "safe", Map.of(
+                "authorization", "Bearer synthetic-auth", "api_key", "synthetic-key",
+                "db.password", "synthetic-pass", "message", "token=synthetic-token"));
+            var attrs = logs.getFinishedLogRecordItems().get(0).getAttributes().toString();
+            assertFalse(attrs.contains("synthetic-auth"));
+            assertFalse(attrs.contains("synthetic-key"));
+            assertFalse(attrs.contains("synthetic-pass"));
+            assertFalse(attrs.contains("synthetic-token"));
+        }
+    }
+    @Test void rejectionDiagnosticsIdentifyReasonWithoutLeakingInputs() {
+        var records = new java.util.ArrayList<String>();
+        var logger = java.util.logging.Logger.getLogger(Observability.class.getName());
+        var handler = new java.util.logging.Handler() {
+            @Override public void publish(java.util.logging.LogRecord record) { records.add(record.getMessage()); }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        logger.addHandler(handler);
+        try (var sdk = OpenTelemetrySdk.builder().build()) {
+            var observe = new Observability(sdk);
+            observe.trace("secret-unknown-signal", SignalKind.INTERNAL, Map.of()).end();
+            observe.trace("SendMessage", SignalKind.CLIENT, Map.of("secret-unknown-key", "private-value")).end();
+            observe.logRecord(LogSeverity.INFO, "private-body", Map.of("custom", new Object()));
+            assertTrue(records.stream().anyMatch(value -> value.contains("reason=UNKNOWN_SIGNAL")));
+            assertTrue(records.stream().anyMatch(value -> value.contains("reason=INVALID_ATTRIBUTE")));
+            assertTrue(records.stream().anyMatch(value -> value.contains("reason=INVALID_TYPE")));
+            assertFalse(records.toString().contains("secret"));
+            assertFalse(records.toString().contains("private"));
+        } finally { logger.removeHandler(handler); }
+    }
     @Test void exportsUnstructuredApplicationLogWithStandardFields() {
         var logs = InMemoryLogRecordExporter.create();
         try (var sdk = OpenTelemetrySdk.builder().setLoggerProvider(SdkLoggerProvider.builder()
