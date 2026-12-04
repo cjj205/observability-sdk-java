@@ -271,7 +271,7 @@ public final class ObservedClientTransport implements ClientTransport {
         return attributes;
     }
 
-    private static Map<String, Object> protocolAttributes(Object request) {
+    static Map<String, Object> protocolAttributes(Object request) {
         Map<String, Object> values = new LinkedHashMap<>();
         if (request instanceof MessageSendParams params && params.message() != null) message(values, params.message());
         else if (request instanceof TaskQueryParams params) put(values, "task_id", params.id());

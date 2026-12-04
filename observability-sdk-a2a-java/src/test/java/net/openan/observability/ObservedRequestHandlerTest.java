@@ -1,0 +1,103 @@
+/*
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * All Rights Reserved.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ *    Licensed under the Apache License, Version 2.0 (the License); you may
+ *    not use this file except in compliance with the License. You may obtain
+ *    a copy of the License at
+ *
+ *         http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *    Unless required by applicable law or agreed to in writing, software
+ *    distributed under the License is distributed on an AS IS BASIS, WITHOUT
+ *    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ *    License for the specific language governing permissions and limitations
+ *    under the License.
+ */
+package net.openan.observability;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
+import java.lang.reflect.Proxy;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.Flow;
+import java.util.concurrent.atomic.AtomicReference;
+import net.openan.observability.a2a.ObservedRequestHandler;
+import org.a2aproject.sdk.server.requesthandlers.RequestHandler;
+import org.a2aproject.sdk.spec.TaskQueryParams;
+import org.junit.jupiter.api.Test;
+
+class ObservedRequestHandlerTest {
+    @Test void missingRemoteHeadersDoNotInheritAnUnrelatedWorkerSpan() {
+        var exporter = InMemorySpanExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
+            var observe = new Observability(sdk);
+            var handler = ObservedRequestHandler.wrap(delegate((method, args) -> null), observe, ignored -> Map.of());
+            var unrelated = observe.trace("GetTask", SignalKind.CLIENT, Map.of("operation.name", "GetTask"));
+            try (var scope = unrelated.makeCurrent()) { handler.onGetTask(new TaskQueryParams("other-task"), null); }
+            unrelated.end();
+            var server = exporter.getFinishedSpanItems().stream().filter(s -> s.getKind() == SpanKind.SERVER).findFirst().orElseThrow();
+            assertFalse(server.getParentSpanContext().isValid());
+        }
+    }
+
+    @Test void linksRemoteParentAndExtractsRequestId() {
+        var exporter = InMemorySpanExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
+            var observe = new Observability(sdk);
+            var current = new AtomicReference<String>();
+            var delegate = delegate((method, args) -> { current.set(Span.current().getSpanContext().getSpanId()); return null; });
+            var headers = new LinkedHashMap<String, String>();
+            var client = observe.trace("GetTask", SignalKind.CLIENT, Map.of("operation.name", "GetTask"));
+            try (var scope = client.makeCurrent()) { TraceContextPropagation.inject(headers, Map::put); }
+            var handler = ObservedRequestHandler.wrap(delegate, observe, ignored -> headers);
+            assertNull(handler.onGetTask(new TaskQueryParams("task-1"), null));
+            assertThrows(IllegalArgumentException.class, () -> ObservedRequestHandler.wrap(handler, observe, null));
+            client.end();
+            var server = exporter.getFinishedSpanItems().stream().filter(s -> s.getKind() == SpanKind.SERVER).findFirst().orElseThrow();
+            var outbound = exporter.getFinishedSpanItems().stream().filter(s -> s.getKind() == SpanKind.CLIENT).findFirst().orElseThrow();
+            assertEquals(outbound.getSpanId(), server.getParentSpanId());
+            assertEquals(outbound.getTraceId(), server.getTraceId());
+            assertEquals(server.getSpanId(), current.get());
+            assertEquals("task-1", server.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.task_id")));
+            assertEquals(StatusCode.UNSET, server.getStatus().getStatusCode());
+        }
+    }
+
+    @Test void preservesExceptionAndDoesNotInstrumentStreamOrLeakMessage() {
+        var exporter = InMemorySpanExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
+            var observe = new Observability(sdk);
+            var failure = new IllegalStateException("password=synthetic-secret");
+            Flow.Publisher<?> publisher = subscriber -> { };
+            var delegate = delegate((method, args) -> { if (method.equals("onMessageSendStream")) return publisher; throw failure; });
+            var handler = ObservedRequestHandler.wrap(delegate, observe, null);
+            assertSame(failure, assertThrows(IllegalStateException.class, () -> handler.onGetTask(new TaskQueryParams("x"), null)));
+            assertSame(publisher, handler.onMessageSendStream(null, null));
+            var spans = exporter.getFinishedSpanItems();
+            assertEquals(1, spans.size());
+            assertEquals(StatusCode.ERROR, spans.get(0).getStatus().getStatusCode());
+            assertFalse(spans.get(0).toString().contains("synthetic-secret"));
+        }
+    }
+
+    private static RequestHandler delegate(Invocation invocation) {
+        return (RequestHandler) Proxy.newProxyInstance(RequestHandler.class.getClassLoader(),
+            new Class<?>[] {RequestHandler.class}, (proxy, method, args) -> invocation.invoke(method.getName(), args));
+    }
+    @FunctionalInterface private interface Invocation { Object invoke(String method, Object[] args); }
+}
