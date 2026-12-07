@@ -17,7 +17,7 @@ CompletableFuture<Void> streamClosed = new CompletableFuture<>();
 observed.sendMessageStreaming(params, onEvent, onError, callContext, streamClosed);
 ```
 
-The overload records a client stream span, an event child span per received event, an end child span, and both operation and streaming durations. The span remains open until the completion stage finishes or a stream error is received. Task subscription has the equivalent overload. Ensure the stage is always completed; otherwise the stream span cannot be ended. Event handlers run with the event span current. This integration does not instrument the server side and should not be combined with another client transport tracer for the same call unless duplicate spans are intended.
+The overload records a client stream span, an event child span per received event, an end child span, and both operation and streaming durations. The span remains open until the completion stage finishes or a stream error is received. Task subscription has the equivalent overload. Ensure the stage is always completed; otherwise the stream span cannot be ended. Event handlers run with the event span current. Do not combine this integration with another client transport tracer for the same call unless duplicate spans are intended.
 
 This is an independent Maven module. Install the root SDK first, then run `mvn -B -ntp clean verify` in this directory.
 
@@ -30,3 +30,9 @@ server.createContext("/message:send", new ObservedHttpHandler(handler, sdk.obser
 ```
 
 This integration covers only synchronous `SendMessage` handlers that finish handling the HTTP response before returning. It does not instrument the A2A Java `RequestHandler` automatically, asynchronous work that outlives the handler, streaming responses, task completion, or response status codes. Capture and propagate context explicitly when scheduling work. Do not combine this wrapper with another SERVER span for the same operation. Applications using another HTTP framework need a separate adapter.
+
+## A2A Java RequestHandler
+
+`ObservedRequestHandler.wrap(handler, observe, headerExtractor)` decorates the A2A Java 1.2 `RequestHandler`. Its synchronous protocol methods create SERVER spans with available request identifiers. The extractor reads the incoming W3C headers from the host's `ServerCallContext`; the A2A interface does not itself specify where HTTP headers are stored. When no extractor is supplied, the host's current context is used. When an extractor supplies no headers, an independent root is used rather than inheriting an unrelated worker context.
+
+The span measures the handler invocation and does not imply the long-running task is complete. `onMessageSendStream`, `onSubscribeToTask`, and authorization checks pass through without instrumentation. Work scheduled by the handler must propagate context to its worker explicitly. Do not combine this adapter with `ObservedHttpHandler` or another SERVER tracer for the same A2A call. This adapter does not read message bodies or credentials.
