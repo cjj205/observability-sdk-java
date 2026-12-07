@@ -20,6 +20,8 @@ package net.openan.observability.a2a;
 
 import io.opentelemetry.context.Context;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Flow;
@@ -31,22 +33,33 @@ import org.a2aproject.sdk.spec.StreamingEventKind;
 
 /** Creates one span per subscribed A2A response stream. */
 final class ObservedServerPublisher implements Flow.Publisher<StreamingEventKind> {
+    private static final Set<String> COMMON = Set.of("operation.name", "task_id", "context_id", "message_id", "role",
+        "extensions", "parts.number", "config_id", "request", "response", "error.type", "gen_ai.provider.name",
+        "gen_ai.operation.name", "gen_ai.agent.name", "gen_ai.agent.id", "gen_ai.agent.version", "transport",
+        "protocol.version", "gen_ai.response.model", "usage.input_tokens", "usage.output_tokens");
     private final Flow.Publisher<StreamingEventKind> delegate;
     private final Observability observe;
     private final Context parent;
     private final String operation;
     private final Map<String, Object> attributes;
+    private final ObservationSpan firstSpan;
+    private final AtomicBoolean firstSubscription = new AtomicBoolean();
+    private final Object request;
+    private final ObservedClientTransport.ResponseObserver responseObserver;
 
     ObservedServerPublisher(Flow.Publisher<StreamingEventKind> delegate, Observability observe,
-            Context parent, String operation, Map<String, Object> attributes) {
+            Context parent, String operation, Map<String, Object> attributes, ObservationSpan firstSpan,
+            Object request, ObservedClientTransport.ResponseObserver responseObserver) {
         this.delegate = delegate; this.observe = observe; this.parent = parent;
-        this.operation = operation; this.attributes = Map.copyOf(attributes);
+        this.operation = operation; this.attributes = Map.copyOf(attributes); this.firstSpan = firstSpan;
+        this.request = request; this.responseObserver = responseObserver;
     }
 
     @Override public void subscribe(Flow.Subscriber<? super StreamingEventKind> subscriber) {
         Objects.requireNonNull(subscriber, "subscriber");
         ObservationSpan span;
-        try (var scope = parent.makeCurrent()) { span = observe.trace(operation, SignalKind.SERVER, attributes); }
+        if (firstSubscription.compareAndSet(false, true)) span = firstSpan;
+        else { try (var scope = parent.makeCurrent()) { span = observe.trace(operation, SignalKind.SERVER, attributes); } }
         var state = new State(span);
         try (var scope = span.makeCurrent()) {
             try { delegate.subscribe(new Observer(subscriber, state)); }
@@ -57,10 +70,13 @@ final class ObservedServerPublisher implements Flow.Publisher<StreamingEventKind
     private final class State {
         final ObservationSpan span;
         final AtomicBoolean finished = new AtomicBoolean();
+        volatile StreamingEventKind lastEvent;
         State(ObservationSpan span) { this.span = span; }
         void finish(Throwable failure) {
             if (!finished.compareAndSet(false, true)) return;
             try (var end = observe.trace(operation + "-end", SignalKind.SERVER, Map.of("operation.name", operation), span)) {
+                notifyResponse(operation + "-end", lastEvent, end);
+                notifyResponse(operation, lastEvent, span);
                 if (failure == null) { end.ok(); span.ok(); }
                 else {
                     String type = failure.getClass().getName();
@@ -91,9 +107,14 @@ final class ObservedServerPublisher implements Flow.Publisher<StreamingEventKind
         }
         @Override public void onNext(StreamingEventKind event) {
             if (state.finished.get()) { downstream.onNext(event); return; }
+            Map<String, Object> eventAttributes = new LinkedHashMap<>(attributes);
+            eventAttributes.keySet().retainAll(COMMON);
+            eventAttributes.putAll(ObservedClientTransport.eventAttributes(operation, event));
             try (var span = observe.trace(operation + "-event", SignalKind.SERVER,
-                    ObservedClientTransport.eventAttributes(operation, event), state.span);
+                    eventAttributes, state.span);
                     var scope = span.makeCurrent()) {
+                state.lastEvent = event;
+                notifyResponse(operation + "-event", event, span);
                 try { downstream.onNext(event); span.ok(); }
                 catch (RuntimeException | Error failure) { span.error(); state.finish(failure); throw failure; }
             }
@@ -109,6 +130,14 @@ final class ObservedServerPublisher implements Flow.Publisher<StreamingEventKind
                 try { downstream.onComplete(); state.finish(null); }
                 catch (RuntimeException | Error failure) { state.finish(failure); throw failure; }
             }
+        }
+    }
+
+    private void notifyResponse(String name, Object response, ObservationSpan span) {
+        if (responseObserver == null || response == null) return;
+        try (var scope = span.makeCurrent()) {
+            try { responseObserver.onResponse(name, request, response, span); }
+            catch (RuntimeException ignored) { /* Do not alter the stream. */ }
         }
     }
 }

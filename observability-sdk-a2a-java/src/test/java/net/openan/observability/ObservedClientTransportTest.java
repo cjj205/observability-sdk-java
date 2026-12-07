@@ -156,7 +156,7 @@ class ObservedClientTransportTest {
             SpanData end = fixture.span("SendStreamingMessage-end");
             assertEquals(stream.getSpanId(), event.getParentSpanId());
             assertEquals(stream.getSpanId(), end.getParentSpanId());
-            assertEquals("TASK_STATE_WORKING", event.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.task.status.state")));
+            assertEquals("working", event.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.task.status.state")));
             assertEquals(1, fixture.count("gen_ai.client.operation.duration"));
             assertEquals(1, fixture.count("gen_ai.agent.a2a.streaming.duration"));
             eventHandler.get().accept(update);
