@@ -77,7 +77,7 @@ class ObservedRequestHandlerTest {
         }
     }
 
-    @Test void preservesExceptionAndDoesNotInstrumentStreamOrLeakMessage() {
+    @Test void preservesExceptionAndDoesNotStartUnsubscribedStream() {
         var exporter = InMemorySpanExporter.create();
         try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
                 .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
@@ -87,11 +87,98 @@ class ObservedRequestHandlerTest {
             var delegate = delegate((method, args) -> { if (method.equals("onMessageSendStream")) return publisher; throw failure; });
             var handler = ObservedRequestHandler.wrap(delegate, observe, null);
             assertSame(failure, assertThrows(IllegalStateException.class, () -> handler.onGetTask(new TaskQueryParams("x"), null)));
-            assertSame(publisher, handler.onMessageSendStream(null, null));
+            assertNotSame(publisher, handler.onMessageSendStream(null, null));
             var spans = exporter.getFinishedSpanItems();
             assertEquals(1, spans.size());
             assertEquals(StatusCode.ERROR, spans.get(0).getStatus().getStatusCode());
             assertFalse(spans.get(0).toString().contains("synthetic-secret"));
+        }
+    }
+
+    @Test void streamEventsAreChildrenUntilActualCompletion() {
+        var exporter = InMemorySpanExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
+            var observe = new Observability(sdk);
+            var upstream = new AtomicReference<Flow.Subscriber<? super org.a2aproject.sdk.spec.StreamingEventKind>>();
+            Flow.Publisher<org.a2aproject.sdk.spec.StreamingEventKind> publisher = subscriber -> {
+                upstream.set(subscriber);
+                subscriber.onSubscribe(new Flow.Subscription() { public void request(long n) { } public void cancel() { } });
+            };
+            var handler = ObservedRequestHandler.wrap(delegate((method, args) -> publisher), observe, null);
+            var stream = handler.onMessageSendStream(null, null);
+            var values = new java.util.ArrayList<org.a2aproject.sdk.spec.StreamingEventKind>();
+            stream.subscribe(new Flow.Subscriber<>() {
+                public void onSubscribe(Flow.Subscription s) { s.request(1); }
+                public void onNext(org.a2aproject.sdk.spec.StreamingEventKind value) { values.add(value); }
+                public void onError(Throwable error) { fail(error); }
+                public void onComplete() { }
+            });
+            assertTrue(exporter.getFinishedSpanItems().isEmpty());
+            var event = new org.a2aproject.sdk.spec.TaskStatusUpdateEvent("task-1",
+                new org.a2aproject.sdk.spec.TaskStatus(org.a2aproject.sdk.spec.TaskState.TASK_STATE_WORKING), "context-1", Map.of());
+            upstream.get().onNext(event);
+            assertEquals(java.util.List.of(event), values);
+            upstream.get().onComplete();
+            var spans = exporter.getFinishedSpanItems();
+            assertEquals(3, spans.size());
+            var streamSpan = spans.stream().filter(s -> s.getName().equals("SendStreamingMessage")).findFirst().orElseThrow();
+            var itemSpan = spans.stream().filter(s -> s.getName().equals("SendStreamingMessage-event")).findFirst().orElseThrow();
+            assertEquals("task-1", itemSpan.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.task_id")));
+            for (var child : spans.stream().filter(s -> !s.getName().equals("SendStreamingMessage")).toList()) {
+                assertEquals(streamSpan.getSpanId(), child.getParentSpanId());
+                assertEquals(streamSpan.getTraceId(), child.getTraceId());
+            }
+        }
+    }
+
+    @Test void streamCancellationClosesOnceAndPropagatesCancellation() {
+        var exporter = InMemorySpanExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
+            var observe = new Observability(sdk);
+            var cancelled = new java.util.concurrent.atomic.AtomicInteger();
+            var downstreamSubscription = new AtomicReference<Flow.Subscription>();
+            Flow.Publisher<org.a2aproject.sdk.spec.StreamingEventKind> publisher = subscriber -> subscriber.onSubscribe(
+                new Flow.Subscription() { public void request(long n) { } public void cancel() { cancelled.incrementAndGet(); } });
+            var handler = ObservedRequestHandler.wrap(delegate((method, args) -> publisher), observe, null);
+            handler.onMessageSendStream(null, null).subscribe(new Flow.Subscriber<>() {
+                public void onSubscribe(Flow.Subscription value) { downstreamSubscription.set(value); }
+                public void onNext(org.a2aproject.sdk.spec.StreamingEventKind value) { }
+                public void onError(Throwable error) { }
+                public void onComplete() { }
+            });
+            downstreamSubscription.get().cancel();
+            assertEquals(1, cancelled.get());
+            var spans = exporter.getFinishedSpanItems();
+            assertEquals(2, spans.size());
+            assertTrue(spans.stream().allMatch(s -> s.getStatus().getStatusCode() == StatusCode.ERROR));
+        }
+    }
+
+    @Test void streamFailurePreservesErrorWithoutExportingMessage() {
+        var exporter = InMemorySpanExporter.create();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
+            var observe = new Observability(sdk);
+            var failure = new IllegalStateException("token=synthetic-secret");
+            var delivered = new AtomicReference<Throwable>();
+            Flow.Publisher<org.a2aproject.sdk.spec.StreamingEventKind> publisher = subscriber -> {
+                subscriber.onSubscribe(new Flow.Subscription() { public void request(long n) { } public void cancel() { } });
+                subscriber.onError(failure);
+            };
+            var handler = ObservedRequestHandler.wrap(delegate((method, args) -> publisher), observe, null);
+            handler.onMessageSendStream(null, null).subscribe(new Flow.Subscriber<>() {
+                public void onSubscribe(Flow.Subscription value) { value.request(1); }
+                public void onNext(org.a2aproject.sdk.spec.StreamingEventKind value) { }
+                public void onError(Throwable error) { delivered.set(error); }
+                public void onComplete() { }
+            });
+            assertSame(failure, delivered.get());
+            var spans = exporter.getFinishedSpanItems();
+            assertEquals(2, spans.size());
+            assertTrue(spans.stream().allMatch(s -> s.getStatus().getStatusCode() == StatusCode.ERROR));
+            assertFalse(spans.toString().contains("synthetic-secret"));
         }
     }
 

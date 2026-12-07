@@ -27,11 +27,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.concurrent.Flow;
 import net.openan.observability.Observability;
 import net.openan.observability.SignalKind;
 import net.openan.observability.TraceContextPropagation;
 import org.a2aproject.sdk.server.ServerCallContext;
 import org.a2aproject.sdk.server.requesthandlers.RequestHandler;
+import org.a2aproject.sdk.spec.StreamingEventKind;
 
 /** Observes synchronous A2A Java request handler calls. */
 public final class ObservedRequestHandler implements InvocationHandler {
@@ -61,8 +63,9 @@ public final class ObservedRequestHandler implements InvocationHandler {
 
     /**
      * Wraps the handler once. The optional extractor must return the actual incoming transport
-     * headers; when omitted the host's current context is used. Stream methods and authorization
-     * checks are passed through. The SERVER span measures handler invocation, not task completion.
+     * headers; when omitted the host's current context is used. Authorization checks pass through.
+     * Unary spans measure handler invocation; streaming spans measure each actual subscription.
+     * Neither duration implies task completion.
      */
     public static RequestHandler wrap(RequestHandler delegate, Observability observe,
             Function<ServerCallContext, Map<String, String>> headers) {
@@ -75,6 +78,29 @@ public final class ObservedRequestHandler implements InvocationHandler {
     }
 
     @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+        String streamOperation = switch (method.getName()) {
+            case "onMessageSendStream" -> "SendStreamingMessage";
+            case "onSubscribeToTask" -> "SubscribeToTask";
+            default -> null;
+        };
+        if (streamOperation != null) {
+            Context parent = parent((ServerCallContext) args[1]);
+            Map<String, Object> attributes = new LinkedHashMap<>(ObservedClientTransport.protocolAttributes(args[0]));
+            attributes.put("operation.name", streamOperation);
+            try (var scope = parent.makeCurrent()) {
+                try {
+                    @SuppressWarnings("unchecked")
+                    Flow.Publisher<StreamingEventKind> publisher = (Flow.Publisher<StreamingEventKind>) call(method, args);
+                    return publisher == null ? null : new ObservedServerPublisher(publisher, observe, parent, streamOperation, attributes);
+                } catch (Throwable failure) {
+                    try (var span = observe.trace(streamOperation, SignalKind.SERVER, attributes)) {
+                        span.attributes(Map.of("error.type", failure.getClass().getName()));
+                        span.error();
+                    }
+                    throw failure;
+                }
+            }
+        }
         String operation = OPERATIONS.get(method.getName());
         if (operation == null) return call(method, args);
         Context parent = parent((ServerCallContext) args[1]);

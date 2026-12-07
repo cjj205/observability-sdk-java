@@ -285,7 +285,7 @@ public final class ObservedClientTransport implements ClientTransport {
         return values;
     }
 
-    private static Map<String, Object> eventAttributes(String operation, StreamingEventKind event) {
+    static Map<String, Object> eventAttributes(String operation, StreamingEventKind event) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("operation.name", operation);
         if (event == null) return values;
