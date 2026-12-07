@@ -36,6 +36,12 @@ jobs:
       - name: Install SDK artifact for consumer verification
         run: mvn -B -ntp -DskipTests install
 
+      - name: Verify A2A Java client integration
+        run: mvn -B -ntp -f observability-sdk-a2a-java/pom.xml clean verify
+
+      - name: Verify A2A-T LLM integration
+        run: mvn -B -ntp -f observability-sdk-a2at-llm/pom.xml clean verify
+
       - name: Start OTLP HTTP Collector
         run: |
           docker run --detach --rm --name otelcol \

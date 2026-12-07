@@ -21,6 +21,7 @@ package net.openan.observability;
 
 import net.openan.observability.internal.AttributesConverter;
 import net.openan.observability.internal.Definitions;
+import net.openan.observability.internal.ValidationFailure;
 
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.AttributeKey;
@@ -88,13 +89,13 @@ public final class Observability {
             Definitions.Signal definition;
             if (a2a) {
                 if ((clientOnly && kind != SignalKind.CLIENT) || (serverOnly && kind != SignalKind.SERVER)
-                    || (!clientOnly && !serverOnly && kind != SignalKind.CLIENT && kind != SignalKind.SERVER)) throw new IllegalArgumentException();
+                    || (!clientOnly && !serverOnly && kind != SignalKind.CLIENT && kind != SignalKind.SERVER)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_KIND);
                 Definitions.Signal extension = AttributesConverter.selectOptionalSignal(attributes, Definitions.SPANS);
                 definition = Definitions.span(name, extension);
             } else {
-                if (kind != SignalKind.INTERNAL) throw new IllegalArgumentException();
+                if (kind != SignalKind.INTERNAL) throw new ValidationFailure(ValidationFailure.Reason.INVALID_KIND);
                 definition = Definitions.namedTrace(name);
-                if (definition == null) throw new IllegalArgumentException();
+                if (definition == null) throw new ValidationFailure(ValidationFailure.Reason.UNKNOWN_SIGNAL);
             }
             Attributes attrs = AttributesConverter.convertSignal(attributes, 'S', definition, true);
             SpanBuilder builder = tracer.spanBuilder(name).setSpanKind(SpanKind.valueOf(kind.name())).setAllAttributes(attrs);
@@ -102,7 +103,7 @@ public final class Observability {
             Span span = builder.startSpan();
             return new ObservationSpan(span, context, definition);
         } catch (RuntimeException e) {
-            DIAGNOSTICS.warning("Observation trace rejected");
+            DIAGNOSTICS.warning("Observation trace rejected reason=" + ValidationFailure.reason(e));
             return ObservationSpan.noop();
         }
     }
@@ -117,32 +118,32 @@ public final class Observability {
     private void metric(String id, Number value, Map<String, ?> attributes, Context context) {
         if (!enabled.get()) return;
         try {
-            if (id == null || value == null) throw new IllegalArgumentException();
+            if (id == null || value == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
             String name = Definitions.shortName(id);
             Definitions.Metric definition = Definitions.METRICS.get(name);
-            if (definition == null || id.startsWith(Definitions.PREFIX) && definition.a2a()) throw new IllegalArgumentException();
+            if (definition == null || id.startsWith(Definitions.PREFIX) && definition.a2a()) throw new ValidationFailure(ValidationFailure.Reason.UNKNOWN_SIGNAL);
             boolean a2a = definition.a2a();
             double number = value.doubleValue();
             if (!Double.isFinite(number) || number < 0
                 || value instanceof java.math.BigDecimal decimal && decimal.signum() < 0
-                || value instanceof java.math.BigInteger integer && integer.signum() < 0) throw new IllegalArgumentException();
-            if (definition.integer() && !(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) throw new IllegalArgumentException();
+                || value instanceof java.math.BigInteger integer && integer.signum() < 0) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
+            if (definition.integer() && !(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
             Attributes attrs = AttributesConverter.convert(attributes, 'M', definition.dimensions());
             if (a2a) {
-                if (attrs.get(AttributeKey.stringKey(Definitions.A2A_PREFIX + "operation.name")) == null) throw new IllegalArgumentException();
+                if (attrs.get(AttributeKey.stringKey(Definitions.A2A_PREFIX + "operation.name")) == null) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE);
                 attrs = attrs.toBuilder().put("gen_ai.system", "a2a").build();
             } else {
                 for (String required : definition.requiredDimensions()) {
                     Object requiredValue = attrs.asMap().entrySet().stream()
                         .filter(entry -> entry.getKey().getKey().equals(Definitions.attributeName(required)))
                         .map(Map.Entry::getValue).findFirst().orElse(null);
-                    if (requiredValue == null || requiredValue instanceof String text && text.isBlank()) throw new IllegalArgumentException();
+                    if (requiredValue == null || requiredValue instanceof String text && text.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE);
                 }
             }
             String instrumentName = definition.name();
             if (definition.histogram()) histograms.get(instrumentName).record(number, attrs, context);
             else counters.get(instrumentName).add(value.longValue(), attrs, context);
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation metric rejected"); }
+        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation metric rejected reason=" + ValidationFailure.reason(e)); }
     }
     /** Emits a log record using the current context. */
     public void log(String name, LogSeverity severity, String body, Map<String, ?> attributes) {
@@ -168,7 +169,7 @@ public final class Observability {
         Throwable exception, Context context) {
         if (!enabled.get()) return;
         try {
-            if (severity == null || body == null) throw new IllegalArgumentException();
+            if (severity == null || body == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
             Attributes logAttributes = AttributesConverter.convertGeneralLog(attributes);
             if (exception != null) {
                 logAttributes = logAttributes.toBuilder().put("exception.type", exception.getClass().getName())
@@ -183,18 +184,18 @@ public final class Observability {
             }
             if (timestamp != null) record.setTimestamp(timestamp);
             record.emit();
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation general log rejected"); }
+        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation general log rejected reason=" + ValidationFailure.reason(e)); }
     }
     private void emitLog(String name, LogSeverity severity, String body, Map<String, ?> attributes, Context context) {
         try {
-            if (severity == null || body == null) throw new IllegalArgumentException();
+            if (severity == null || body == null) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
             Definitions.Signal definition = Definitions.MESSAGE_LOG.equals(name)
                 ? AttributesConverter.selectSignal(attributes, Definitions.LOGS) : Definitions.namedLog(name);
-            if (definition == null) throw new IllegalArgumentException();
+            if (definition == null) throw new ValidationFailure(ValidationFailure.Reason.UNKNOWN_SIGNAL);
             Attributes attrs = AttributesConverter.convertSignal(attributes, 'L', definition, true);
             logger.logRecordBuilder().setEventName(name).setSeverity(Severity.valueOf(severity.name()))
                 .setBody(Definitions.MESSAGE_LOG.equals(name) ? AttributesConverter.cleanPayload(body) : AttributesConverter.clean(body))
                 .setAllAttributes(attrs).setContext(context).emit();
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation log rejected"); }
+        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation log rejected reason=" + ValidationFailure.reason(e)); }
     }
 }

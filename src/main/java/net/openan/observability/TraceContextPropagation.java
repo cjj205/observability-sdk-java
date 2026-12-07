@@ -23,6 +23,8 @@ import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
 import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executor;
 
 /** W3C Trace Context helpers for application transport carriers. */
 public final class TraceContextPropagation {
@@ -45,11 +47,48 @@ public final class TraceContextPropagation {
 
     private TraceContextPropagation() { }
 
+    /** Captures the current context for an asynchronous task. */
+    public static Context capture() { return Context.current(); }
+
+    /** Runs a task with the supplied context, restoring the worker's previous context afterwards. */
+    public static Runnable wrap(Context context, Runnable task) {
+        return Objects.requireNonNull(context, "context is required").wrap(Objects.requireNonNull(task, "task is required"));
+    }
+
+    /** Runs a callable with the supplied context and restores the worker's previous context afterwards. */
+    public static <T> Callable<T> wrap(Context context, Callable<T> task) {
+        return Objects.requireNonNull(context, "context is required").wrap(Objects.requireNonNull(task, "task is required"));
+    }
+
+    /** Captures context at each submission to the returned executor. */
+    public static Executor wrap(Executor executor) {
+        Objects.requireNonNull(executor, "executor is required");
+        return task -> executor.execute(Context.current().wrap(task));
+    }
+
+    /** Injects a previously captured context into a transport or persistent task carrier. */
+    public static <C> void inject(Context context, C carrier, Setter<C> setter) {
+        Objects.requireNonNull(context, "context is required");
+        Objects.requireNonNull(carrier, "carrier is required");
+        Objects.requireNonNull(setter, "setter is required");
+        PROPAGATOR.inject(context, carrier, setter::set);
+    }
+
     /** Injects the current context as W3C headers, including {@code traceparent} when a valid span is current. */
     public static <C> void inject(C carrier, Setter<C> setter) {
         Objects.requireNonNull(carrier, "carrier is required");
         Objects.requireNonNull(setter, "setter is required");
-        PROPAGATOR.inject(Context.current(), carrier, setter::set);
+        inject(Context.current(), carrier, setter);
+    }
+
+    /** Extracts a remote context from a carrier without inheriting an unrelated worker context. */
+    public static <C> Context extract(C carrier, Getter<C> getter) {
+        Objects.requireNonNull(carrier, "carrier is required");
+        Objects.requireNonNull(getter, "getter is required");
+        return PROPAGATOR.extract(Context.root(), carrier, new io.opentelemetry.context.propagation.TextMapGetter<C>() {
+            @Override public Iterable<String> keys(C target) { return getter.keys(target); }
+            @Override public String get(C target, String key) { return getter.get(target, key); }
+        });
     }
 
     /** Extracts W3C headers and makes the resulting context current until the returned scope is closed. */

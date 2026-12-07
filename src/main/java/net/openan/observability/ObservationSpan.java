@@ -21,9 +21,11 @@ package net.openan.observability;
 
 import net.openan.observability.internal.AttributesConverter;
 import net.openan.observability.internal.Definitions;
+import net.openan.observability.internal.ValidationFailure;
 
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
 import java.util.Map;
@@ -48,15 +50,18 @@ public final class ObservationSpan implements AutoCloseable {
     public void attributes(Map<String, ?> attrs) {
         if (definition == null) return;
         try { span.setAllAttributes(AttributesConverter.convertSignal(attrs, 'S', definition, false)); }
-        catch (RuntimeException ex) { DIAGNOSTICS.warning("Observation span attributes rejected"); }
+        catch (RuntimeException ex) { DIAGNOSTICS.warning("Observation span attributes rejected reason=" + ValidationFailure.reason(ex)); }
     }
     /** Marks this span as successful. */
     public void ok() { span.setStatus(StatusCode.OK); }
     /** Marks this span as failed without attaching an exception. */
     public void error() { span.setStatus(StatusCode.ERROR); }
-    /** Records an exception on this span and marks it as failed. */
+    /** Records the exception type and sanitized message and marks this span as failed. */
     public void error(Throwable error) {
-        span.recordException(Objects.requireNonNull(error, "error is required"));
+        Objects.requireNonNull(error, "error is required");
+        var attributes = Attributes.builder().put("exception.type", error.getClass().getName());
+        if (error.getMessage() != null) attributes.put("exception.message", AttributesConverter.clean(error.getMessage()));
+        span.addEvent("exception", attributes.build());
         span.setStatus(StatusCode.ERROR);
     }
     /** Makes this span's context current until the returned scope is closed. */

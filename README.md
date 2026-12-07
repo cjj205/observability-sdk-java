@@ -1,5 +1,15 @@
 # OpenAN Observability SDK for Java
 
+### Context propagation and validation diagnostics
+
+Use `TraceContextPropagation.capture()` and `wrap(context, task)` for asynchronous work, or wrap an `Executor` to capture context at submission. For callbacks or long-running tasks, inject the captured context into a carrier and persist or transmit the W3C headers with the task; the receiving process can call `extract(carrier, getter)` and make the result current. The application remains responsible for securely associating that carrier with the task and for propagating it through its transport. A webhook with no matching context cannot be automatically attached to an earlier trace.
+
+Rejected structured signals and general logs produce a local diagnostic warning containing a fixed `reason` code. The SDK does not include caller-supplied names, attribute values, bodies or exception messages in these warnings. `logRecord` remains a general OpenTelemetry log API: its attributes follow the general-log value rules rather than the structured signal whitelist. These diagnostics do not themselves guarantee that a log exporter is operational.
+
+Exception events contain the exception type and sanitized message; stack traces are not exported through `ObservationSpan.error`. General-log attributes with credential-related keys are redacted. These heuristics do not identify every possible secret or personal identifier, so callers should still avoid passing sensitive content.
+
+Trace and log batch queues are in memory. An exporter retry, flush, or a persistent queue in a downstream Collector does not guarantee delivery while the Collector itself is unreachable or across an application restart. The SDK does not currently implement a durable local queue or replay; deployments requiring that guarantee need a separately designed and tested local durable forwarding path.
+
 English | [简体中文](README.zh-CN.md)
 
 A Java observability SDK for OpenAN applications. Instrument A2A-T collaboration, workflow orchestration, and agent execution through one API. The SDK converts traces, metrics, and logs to OpenTelemetry data and exports them to an OpenTelemetry Collector over OTLP.
@@ -209,7 +219,11 @@ var traceBatch = BatchConfig.builder()
     .build();
 ```
 
-The optional Log4j2 bridge is in `observability-sdk-log4j2/`. It forwards only events carrying its configured Marker, maps Log4j2 levels, and uses MDC `traceId` and `spanId` values when no current OpenTelemetry context exists.
+Optional integrations are built separately:
+
+- [`observability-sdk-a2a-java`](observability-sdk-a2a-java/): A2A Java client transport spans, duration metrics, and W3C propagation. Stream duration requires an actual transport completion callback.
+- [`observability-sdk-a2at-llm`](observability-sdk-a2at-llm/): token metrics from usage reported by an A2A-T LLM client.
+- [`observability-sdk-log4j2`](observability-sdk-log4j2/): forwards selected Log4j2 events and uses MDC `traceId` and `spanId` when no current context exists.
 
 ## Examples and verification
 
