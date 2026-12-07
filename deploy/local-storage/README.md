@@ -4,7 +4,9 @@ This Compose stack stores the SDK's three signal types through an OpenTelemetry 
 
 ```text
 SDK → Collector
-  ├─ Metrics → Prometheus OTLP receiver → Thanos Sidecar → Thanos Query
+  ├─ Metrics → Prometheus OTLP receiver → Prometheus storage
+  │                                        ↑
+  │             Thanos Query → Thanos Sidecar (query)
   ├─ Logs    → Data Prepper → OpenSearch index a2at-logs-v2
   └─ Traces  → Jaeger 2.23 → OpenSearch indices jaeger-*
 ```
@@ -13,7 +15,7 @@ This is a single-machine development stack. The Thanos object store uses a local
 
 ## Start the stack
 
-From the repository root, start Compose in this directory. The same Docker Compose commands work in PowerShell, WSL, and Linux.
+From the repository root, start Compose in this directory. The Docker Compose commands work in PowerShell, WSL, and Linux. The remaining command examples use PowerShell 7 (`pwsh`), including on WSL and Linux.
 
 ```powershell
 cd deploy/local-storage
@@ -25,9 +27,13 @@ docker compose ps
 |---|---|---|
 | Collector | 127.0.0.1:14317 gRPC; 127.0.0.1:14318 HTTP/Protobuf | SDK OTLP input |
 | Prometheus | http://127.0.0.1:19090 | Metric storage, PromQL, Exemplar API |
+| Thanos Sidecar | Internal | Exposes Prometheus data to Thanos Query and uploads blocks to the local object store |
 | Thanos Query | http://127.0.0.1:11902 | Query view backed by the Prometheus sidecar |
+| Data Prepper | Internal | Receives logs and writes them to OpenSearch |
 | OpenSearch | http://127.0.0.1:19200 | Log and trace storage |
 | Jaeger UI | http://127.0.0.1:16686 | Trace search and detail |
+
+Grafana, OpenSearch Dashboards, Langfuse, and the observability Portal are not included in this Compose stack. Thanos Query connects only to the Sidecar; this stack has no Store Gateway to query historical blocks from the object store.
 
 Prometheus retains samples for 48 hours. Prometheus, Thanos object-store, and OpenSearch data live in named Docker volumes and survive a normal Compose stop.
 
@@ -46,7 +52,7 @@ For the independent consumer programs and their service names, see [consumer-smo
 
 ## Query the stored signals
 
-Use a unique run ID so that you can filter the data. The examples below use the ConsumerSmoke service name sdk-consumer-storage-check-001.
+The queries below use data produced by ConsumerSmoke, not ExtensionsExample. From `deploy/local-storage`, run `./verify.ps1 -RunId storage-check-001` in PowerShell first; this produces the service name `sdk-consumer-storage-check-001`. Choose a unique run ID and update the service name in the examples for subsequent runs.
 
 ### Metrics
 
@@ -91,7 +97,7 @@ $query = [uri]::EscapeDataString($selector)
 Invoke-RestMethod "http://127.0.0.1:19090/api/v1/query_exemplars?query=$query&start=$start&end=$end"
 ```
 
-Exemplars are kept in Prometheus's local bounded buffer; use Jaeger for trace retention and search.
+Exemplars are kept in Prometheus's local bounded buffer. Jaeger provides trace search; trace data and retention are managed by its configured OpenSearch backend.
 
 ## Verify that data reached storage
 
@@ -104,7 +110,7 @@ Set-Location deploy/local-storage
 
 Options:
 - RunId: use a unique ID to identify the consumer and report; defaults to a timestamped ID.
-- TimeoutSeconds: storage polling deadline; default 180 seconds.
+- TimeoutSeconds: deadline for service readiness and, separately, for storage polling; default 180 seconds per phase. Image pulls and Maven builds are outside these waiting periods.
 - SkipBuild: skip installing the SDK when the required artifact is already in the local Maven repository.
 - Shutdown: stop the Compose services when verification finishes. Named volumes remain intact.
 
