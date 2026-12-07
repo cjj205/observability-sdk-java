@@ -68,11 +68,6 @@ public final class ObservedLlmClient implements LLMClient {
         if (response == null || response.usage() == null) return response;
         Integer input = response.usage().get("prompt_tokens");
         Integer output = response.usage().get("completion_tokens");
-        Object usagePresent = response.metadata() == null ? null : response.metadata().get("usagePresent");
-        if (Boolean.FALSE.equals(usagePresent)) return response;
-        // A2A-T's OpenAI adapter currently supplies zeroes when provider usage is absent.
-        // Do not turn that indistinguishable case into apparently measured usage.
-        if (!Boolean.TRUE.equals(usagePresent) && (input == null || input <= 0) && (output == null || output <= 0)) return response;
         if (input != null && input >= 0) {
             observe.metric("gen_ai.client.inference.usage.input_tokens", input, dimensions);
         }

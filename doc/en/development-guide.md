@@ -106,7 +106,7 @@ try (var workflowSpan = observe.trace("workflow", SignalKind.INTERNAL, workflow)
 
 An agent substep trace uses `substep.<substep-name>` and requires the agent name, substep name, and substep status. `agent.skills` is a list of strings. A substep that decides human intervention is needed can carry `substep.automated=false` (see 3.2).
 
-Only record token metrics when the model provider reports usage. The numeric value below is illustrative; it is not inferred by the SDK. The optional `observability-sdk-a2at-llm` adapter records reported usage and skips missing counts.
+Only record token metrics when the model provider reports usage. The numeric value below is illustrative; it is not inferred by the SDK. The optional `observability-sdk-a2at-llm` adapter records returned counts; A2A-T may fill missing usage with zeroes.
 
 ```java
 var substep = Map.of(
