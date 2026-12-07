@@ -95,6 +95,7 @@ try (var workflowSpan = observe.trace("workflow", SignalKind.INTERNAL, workflow)
     observe.metric("workflow.duration", 180, Map.of(
         "workflow.type", "fault-diagnosis", "workflow.status", "completed",
         "workflow.automated", true));
+    workflowSpan.attributes(Map.of("workflow.status", "completed"));
     workflowSpan.ok();
 }
 ```
@@ -104,6 +105,8 @@ try (var workflowSpan = observe.trace("workflow", SignalKind.INTERNAL, workflow)
 ### 3.3 Agent
 
 An agent substep trace uses `substep.<substep-name>` and requires the agent name, substep name, and substep status. `agent.skills` is a list of strings. A substep that decides human intervention is needed can carry `substep.automated=false` (see 3.2).
+
+Only record token metrics when the model provider reports usage. The numeric value below is illustrative; it is not inferred by the SDK. The optional `observability-sdk-a2at-llm` adapter records reported usage and skips missing counts.
 
 ```java
 var substep = Map.of(
@@ -127,6 +130,58 @@ try (var span = observe.trace("substep.retrieve-alarms", SignalKind.INTERNAL, su
     span.ok();
 }
 ```
+
+### 3.4 Lower-change integrations
+
+The core API is explicit. Separate adapters can collect supported A2A and Log4j2 signals with fewer call-site changes,
+but the application still has to install the adapter and connect it to the real transport or logger. These modules
+have independent Maven POMs and are not built by the core SDK's default Maven command.
+
+To build the local A2A adapter after the core SDK, run these commands from the repository root:
+
+```powershell
+mvn -B -ntp install
+mvn -B -ntp -f observability-sdk-a2a-java/pom.xml install
+```
+
+Add `observability-sdk-a2a-java` as a dependency in the consumer application. The version must match the core SDK;
+the current source version is `0.1.0-SNAPSHOT`. The adapter is connected at the transport/handler boundary:
+
+```java
+ClientTransport observedClient = new ObservedClientTransport(realClientTransport, sdk.observe());
+RequestHandler observedServer = ObservedRequestHandler.wrap(
+        realRequestHandler, sdk.observe(), this::headersFromServerCallContext);
+```
+
+`headersFromServerCallContext` must return the actual inbound W3C headers from the framework. Register these wrapped
+objects in place of the original transport and handler. Avoid adding another instrumentation layer for the same
+request, or it will create duplicate spans.
+
+For an A2A Java 1.2 client, wrap the actual `ClientTransport` with `ObservedClientTransport`. Unary operations create
+CLIENT spans, add protocol metadata, inject W3C headers, and record duration. The standard client streaming methods do
+not expose a completion stage: they pass context through but do not create a partial stream span. If the HTTP/SSE client
+exposes a real completion stage, use the overload that accepts it to record the stream span, event/end children, errors,
+and duration metrics. The transport must complete that stage on success, failure, cancellation, and timeout; otherwise
+the span stays open.
+
+For an A2A server, wrap the actual `RequestHandler` with `ObservedRequestHandler.wrap`. Supply a header extractor that
+reads the incoming headers from the real `ServerCallContext`; the SDK cannot infer a server framework's header storage.
+Unary SERVER spans measure handler invocation, not the full Task lifetime. Streaming SERVER spans cover each subscribed
+publisher through completion, error, or cancellation. A later subscription has its own span. Use the optional hooks to
+add known, allowlisted A2A-T and response attributes. Do not wrap a handler that already creates the same server spans.
+If the returned publisher is never subscribed or never terminates, the adapter cannot end its span. A successful stream
+completion does not mean the long-running A2A task succeeded.
+When code inside the handler needs to enrich the active span, `ObservedRequestHandler.currentServerSpan()` returns the
+SDK-owned handle; treat it as borrowed and do not close it.
+
+The A2A module also offers `ObservedHttpHandler` for JDK `HttpServer`, limited to synchronous `SendMessage`. It does not
+observe streaming responses or task completion. `observability-sdk-a2at-llm` records input/output token metrics only
+when the wrapped LLM response contains actual usage. `observability-sdk-log4j2` forwards only logs with a configured
+Marker. See the [API Reference](api-reference.md) for the adapter boundaries and methods.
+
+Use `observe.log` for a structured signal name defined by the YAML allowlist. Use `observe.logRecord` for a general
+OpenTelemetry LogRecord; its optional event name is written to the standard EventName field, not to an `event.name`
+attribute.
 
 ## 4. Cross-process trace context and errors
 
@@ -152,6 +207,13 @@ try (var scope = TraceContextPropagation.extractToCurrent(headers, headerGetter)
 
 `error(Throwable)` records the exception and sets span status to error. `error()` updates the status only.
 
+For asynchronous work in one process, `TraceContextPropagation.capture()` captures the current context.
+`wrap(Context, Runnable/Callable)` and the callback wrappers make it current while the work runs;
+`wrap(Executor)` captures context when each task is submitted. Across a process boundary, inject the captured context
+into a carrier and persist it with the application's task ID. The application must restore the matching carrier when a
+callback or Webhook arrives and must enforce task authorization and expiry. The SDK does not provide durable task
+storage or infer a missing context.
+
 ## 5. Collector configuration
 
 `examples/collector-config.yaml` exposes the following OTLP receivers:
@@ -173,7 +235,7 @@ See the [API Reference](api-reference.md#sdkconfig-and-sdkconfigbuilder) for end
 
 ## 6. Signal definitions and validation
 
-Three definitions are packaged in the JAR under `observability/zh/` and loaded by the SDK; English reference copies of the same definitions live under `observability/en/`:
+Three definitions under `src/main/resources/observability/zh/` are packaged in the JAR and loaded by the SDK. The files under `src/main/resources/observability/en/` are English reference copies; changing them alone does not change runtime validation:
 
 | File | Coverage |
 |---|---|
