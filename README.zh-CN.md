@@ -4,6 +4,12 @@
 
 面向 OpenAN 应用的 Java 观测 SDK。应用在 A2A-T 协作、Workflow 编排和 Agent 执行处调用统一 API；SDK 将 Trace、Metric、Log 转换为 OpenTelemetry 数据并通过 OTLP 发送到 OpenTelemetry Collector。
 
+异步任务可用 `TraceContextPropagation.capture()` 和 `wrap(context, task)` 传播当前上下文，也可包装 Executor，在任务提交时捕获上下文。跨进程或长周期任务需要由应用把 W3C 请求头与任务标识一起保存、传递和恢复；SDK 不负责任务存储、Webhook 身份认证或业务任务匹配。Webhook 没有对应上下文时，SDK 无法自动把它接回早先的 Trace。
+
+结构化信号和通用日志被拒绝时，SDK 会输出固定原因码，不包含调用方提供的信号名、属性值、正文或异常消息。`logRecord` 是通用 OpenTelemetry 日志接口，属性按通用日志规则处理，不使用结构化信号白名单。异常事件包含异常类型和清理后的消息；`ObservationSpan.error` 不导出堆栈。通用日志会按凭据相关字段名脱敏，但这些规则无法识别所有秘密或个人信息，调用方仍应避免传入敏感内容。
+
+Trace 和 Log 的批处理队列位于内存中。导出重试、`flush()` 或 Collector 下游的持久队列不能保证 Collector 不可达期间或应用重启后的数据送达；SDK 目前没有本地持久队列或重放。
+
 ```text
 业务代码 ──> Observability SDK ──> OpenTelemetry SDK ──OTLP──> Collector
                 │
@@ -22,7 +28,11 @@
 
 三份 YAML 均包含版本、属性类型、信号名称、指标维度和必填属性。调整标准时修改对应 YAML 并递增 `version`；SDK 在导出前按信号名称和属性白名单校验输入。
 
+运行时加载 `src/main/resources/observability/zh/` 下的定义；`observability/en/` 下的英文文件仅供参考。修改信号时要同步更新运行时定义和英文参考文件，并递增 `version`。
+
 其中 `extension.name` 是 A2A-T 的分支字段：值为 `task-t`、`negotiation-t`、`notification-t` 或 `authorization-t` 时，分别使用该扩展定义的 Span 和 Log 属性白名单。其他属性只校验名称、类型、信号适用范围和必填性，不校验业务取值。
+
+白名单内的结构化日志使用 `observe.log`。通用 OpenTelemetry 日志使用 `observe.logRecord`；传入的可选事件名写入标准 EventName 字段，不会重复写入为 `event.name` 属性。
 
 ## 快速开始
 
@@ -92,6 +102,7 @@ try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
         observe.metric("workflow.duration", 42, Map.of(
             "workflow.type", "fault-diagnosis",
             "workflow.status", "completed"));
+        span.attributes(Map.of("workflow.status", "completed"));
         span.ok();
     }
 
@@ -101,6 +112,7 @@ try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
         "substep.name", "retrieve-alarms",
         "substep.status", "active");
     try (var span = observe.trace("substep.retrieve-alarms", SignalKind.INTERNAL, substep)) {
+        // 示例值仅用于演示；实际业务应记录模型响应中返回的 Token 用量。
         observe.metric("gen_ai.client.inference.usage.input_tokens", 120, Map.of(
             "gen_ai.operation.name", "chat",
             "gen_ai.provider.name", "openai",
@@ -186,7 +198,15 @@ HTTP/Protobuf 填写 Collector 基地址，SDK 自动追加 `/v1/traces`、`/v1/
 
 调用 `setEnabled(false)` 会停止创建新的观测信号，调用 `setEnabled(true)` 恢复；开关前已创建的 Span 仍可结束并导出。关闭时 SDK 会跳过自身的字段校验和 OpenTelemetry API 调用，应用在调用 SDK 前自行创建的对象不在此范围内。
 
-Log4j2 可选模块位于 `observability-sdk-log4j2/`，仅转发包含指定 Marker 的日志。模块从 MDC 读取 `traceId` 和 `spanId`，并映射 Log4j2 级别到 SDK 的日志级别。
+## 可选集成
+
+可选集成模块使用独立 Maven POM，核心 `observability-sdk` 不会自动安装或启用它们：
+
+- [`observability-sdk-a2a-java/`](observability-sdk-a2a-java/) 为 A2A Java 1.2 客户端 Transport 与服务端 RequestHandler 提供包装器。客户端自动采集同步操作、协议元数据和耗时，并注入 W3C 上下文；服务端包装器从应用提供的入站请求头提取上下文。A2A Java 1.2 的标准客户端流式接口没有完成回调，因此该接口只传播上下文，不创建不完整的流 Span；要采集客户端流，需要使用带真实完成阶段的重载。服务端流 Span 覆盖到 Publisher 终止，普通服务端 Span 只测量处理方法调用时间，不代表 A2A Task 已完成。
+- [`observability-sdk-a2at-llm/`](observability-sdk-a2at-llm/) 从 A2A-T LLM 响应中已有的 Usage 记录采集输入和输出 Token 指标。响应没有 Usage 时不生成估算值。
+- [`observability-sdk-log4j2/`](observability-sdk-log4j2/) 仅转发带指定 Marker 的日志，将普通 MDC 内容复制为属性；`traceId`、`spanId` 会从属性中移除，仅在没有当前上下文时用于关联日志。
+
+本地存储栈和独立消费者均提供双语说明：[Consumer Smoke](consumer-smoke/README.md) · [Consumer Smoke 中文版](consumer-smoke/README.zh-CN.md)；[Local Storage](deploy/local-storage/README.md) · [本地存储中文版](deploy/local-storage/README.zh-CN.md)。
 
 ## 示例与验证
 

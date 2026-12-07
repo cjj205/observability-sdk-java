@@ -196,6 +196,15 @@ Records a structured log. When `span` or `context` is supplied, the log is assoc
 
 `LogSeverity` values are `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, and `FATAL`.
 
+### `logRecord`
+
+`logRecord(LogSeverity, String, Map)` emits a general OpenTelemetry LogRecord with the current context. The overload
+`logRecord(String eventName, LogSeverity severity, String body, Map attributes, Instant timestamp, Throwable exception, Context context)`
+lets the caller provide these values explicitly. The event name is stored in the standard LogRecord EventName field;
+the SDK does not copy it to an `event.name` attribute. This API does not use the structured A2A-T log-name whitelist,
+but its attributes still pass the SDK's general-log validation and sanitization rules. A supplied exception adds its
+type and sanitized message.
+
 ## `ObservationSpan`
 
 `ObservationSpan` implements `AutoCloseable`. Use try-with-resources; `close()` ends the span. `end()` is equivalent and repeated calls do not end a span twice.
@@ -254,9 +263,73 @@ try (var scope = TraceContextPropagation.extractToCurrent(headers, getter);
 }
 ```
 
+### Asynchronous propagation
+
+`capture()` returns the current OpenTelemetry `Context`. Use `wrap(Context, Runnable)`,
+`wrap(Context, Callable)`, `wrapConsumer(Context, Consumer)`, or `wrapBiConsumer(Context, BiConsumer)` with asynchronous
+callbacks. `wrap(Executor)` captures the current context separately at each task submission. Each wrapper restores the
+worker thread's previous context after the task returns.
+
+For work that crosses a process boundary, inject the captured context into an application-owned carrier, then persist
+that carrier with the task identifier. The application is responsible for storage, authorization, expiry, and matching
+the carrier to the correct task. The SDK does not provide durable task storage or attach a Webhook that arrives without
+the matching W3C context. `extract` returns a context without making it current; `extractToCurrent` returns a `Scope`
+that must be closed after the inbound operation.
+
+## Optional integration modules
+
+These adapters are separate Maven artifacts; they are not included in the core `observability-sdk` JAR.
+
+Add the integration module that matches the framework you use. The example below uses the current source version; use
+the matching released version when consuming published artifacts:
+
+```xml
+<dependency>
+    <groupId>net.openan</groupId>
+    <artifactId>observability-sdk-a2a-java</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+### A2A Java client and server
+
+The `observability-sdk-a2a-java` module targets A2A Java 1.2. `ObservedClientTransport` wraps a `ClientTransport`.
+Unary calls create CLIENT spans, record standard request metadata and duration, and inject W3C headers. It does not infer
+message bodies. Optional hooks let the application add known A2A-T attributes and inspect actual responses.
+
+The standard A2A Java 1.2 streaming methods do not expose a completion stage. They propagate context but do not create
+a partial stream span. When the HTTP/SSE transport exposes its real completion stage, use the wrapper overload that
+accepts that stage; it records the CLIENT stream span, event/end child spans, errors, and stream metrics. The transport
+must complete the stage on success, failure, cancellation, and timeout or the span remains open.
+
+`ObservedRequestHandler.wrap` wraps the actual server `RequestHandler`. The application must provide a function that
+reads inbound headers from its `ServerCallContext`; the adapter does not guess how the server framework stores them.
+Unary SERVER spans measure handler invocation, not A2A task completion. Streaming SERVER spans cover each subscribed
+publisher through completion, error, or cancellation; each later subscription gets its own span. Do not wrap an
+already instrumented handler. A returned publisher that is never subscribed or never terminates cannot end its span;
+successful stream completion also does not mean the long-running A2A task succeeded. `ObservedRequestHandler.currentServerSpan()` returns the SDK-owned span for the active
+request so application code can add allowlisted attributes; treat it as borrowed and do not close it.
+
+`ObservedHttpHandler` supports only synchronous `SendMessage` on JDK `HttpServer`. It does not instrument streaming
+responses or the Task lifecycle.
+
+### A2A-T LLM token usage
+
+`observability-sdk-a2at-llm` provides `ObservedLlmClient`. Configure the actual provider, operation, modality, agent,
+and requested model, then wrap the application's `LLMClient`. It records input and output token metrics only when the
+response reports usage; it does not estimate missing usage. An optional listener exposes the observed counts to the
+application.
+
+### Log4j2 bridge
+
+`observability-sdk-log4j2` provides `OpenanObservabilityLog4j2Appender.create(...)`. Register it with Log4j2 and choose
+a marker and a valid structured SDK log name. Events without that marker are ignored. The appender copies ordinary MDC
+attributes and maps Log4j2 severity to `LogSeverity`. It removes MDC `traceId` and `spanId` from the attribute map and
+uses them only for correlation when there is no current OTel context.
+
 ## Signal name quick reference
 
-The complete allowlists, required attributes, types, and metric dimensions are defined by YAML resources packaged in the SDK.
+The runtime loads the complete allowlists, required attributes, types, and metric dimensions from the packaged YAML under `src/main/resources/observability/zh/`; the English YAML copies are reference files only.
 
 | Category | Traces | Metrics | Logs |
 |---|---|---|---|
