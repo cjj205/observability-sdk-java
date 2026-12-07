@@ -293,7 +293,8 @@ public final class ObservedClientTransport implements ClientTransport {
         if (event instanceof TaskStatusUpdateEvent status) {
             put(values, "task_id", status.taskId());
             put(values, "context_id", status.contextId());
-            if (status.status() != null && status.status().state() != null) put(values, "task.status.state", status.status().state().name());
+            if (status.status() != null && status.status().state() != null)
+                put(values, "task.status.state", status.status().state().name().replaceFirst("^TASK_STATE_", "").toLowerCase(java.util.Locale.ROOT));
         } else if (event instanceof TaskArtifactUpdateEvent artifact) {
             put(values, "task_id", artifact.taskId());
             put(values, "context_id", artifact.contextId());
