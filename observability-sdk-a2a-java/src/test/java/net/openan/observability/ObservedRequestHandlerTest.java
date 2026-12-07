@@ -39,6 +39,27 @@ import org.a2aproject.sdk.spec.TaskQueryParams;
 import org.junit.jupiter.api.Test;
 
 class ObservedRequestHandlerTest {
+    @Test void handlerSpanIsAvailableToWrappedAsyncExecutor() throws Exception {
+        var exporter = InMemorySpanExporter.create();
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
+            var observe = new Observability(sdk);
+            var captured = new java.util.concurrent.CompletableFuture<String>();
+            var delegate = delegate((method, args) -> {
+                TraceContextPropagation.wrap(executor).execute(() -> {
+                    assertNotNull(ObservedRequestHandler.currentServerSpan());
+                    captured.complete(Span.current().getSpanContext().getSpanId());
+                });
+                return null;
+            });
+            var handler = ObservedRequestHandler.wrap(delegate, observe, null);
+            handler.onGetTask(new TaskQueryParams("task-1"), null);
+            assertEquals(exporter.getFinishedSpanItems().get(0).getSpanId(), captured.get(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertFalse(executor.submit(() -> Span.current().getSpanContext().isValid()).get());
+        } finally { executor.shutdownNow(); }
+    }
+
     @Test void missingRemoteHeadersDoNotInheritAnUnrelatedWorkerSpan() {
         var exporter = InMemorySpanExporter.create();
         try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
@@ -77,7 +98,7 @@ class ObservedRequestHandlerTest {
         }
     }
 
-    @Test void preservesExceptionAndDoesNotStartUnsubscribedStream() {
+    @Test void preservesExceptionAndDoesNotExportUnsubscribedStream() {
         var exporter = InMemorySpanExporter.create();
         try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
                 .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
@@ -105,7 +126,9 @@ class ObservedRequestHandlerTest {
                 upstream.set(subscriber);
                 subscriber.onSubscribe(new Flow.Subscription() { public void request(long n) { } public void cancel() { } });
             };
-            var handler = ObservedRequestHandler.wrap(delegate((method, args) -> publisher), observe, null);
+            var handler = ObservedRequestHandler.wrap(delegate((method, args) -> publisher), observe, null,
+                (operation, request) -> Map.of("gen_ai.agent.name", "transport"),
+                (operation, request, response, span) -> span.attributes(Map.of("response", "{\"source\":\"test\"}")));
             var stream = handler.onMessageSendStream(null, null);
             var values = new java.util.ArrayList<org.a2aproject.sdk.spec.StreamingEventKind>();
             stream.subscribe(new Flow.Subscriber<>() {
@@ -125,6 +148,10 @@ class ObservedRequestHandlerTest {
             var streamSpan = spans.stream().filter(s -> s.getName().equals("SendStreamingMessage")).findFirst().orElseThrow();
             var itemSpan = spans.stream().filter(s -> s.getName().equals("SendStreamingMessage-event")).findFirst().orElseThrow();
             assertEquals("task-1", itemSpan.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.task_id")));
+            assertEquals("transport", itemSpan.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.name")));
+            assertNotNull(itemSpan.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.response")));
+            var end = spans.stream().filter(s -> s.getName().equals("SendStreamingMessage-end")).findFirst().orElseThrow();
+            assertNotNull(end.getAttributes().get(AttributeKey.stringKey("gen_ai.agent.a2a.response")));
             for (var child : spans.stream().filter(s -> !s.getName().equals("SendStreamingMessage")).toList()) {
                 assertEquals(streamSpan.getSpanId(), child.getParentSpanId());
                 assertEquals(streamSpan.getTraceId(), child.getTraceId());
