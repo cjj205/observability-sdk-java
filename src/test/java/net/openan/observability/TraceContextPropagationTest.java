@@ -31,6 +31,30 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class TraceContextPropagationTest {
+    @Test void callbacksRestoreWorkerContextAfterSuccessAndFailure() throws Exception {
+        var exporter = InMemorySpanExporter.create();
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (var sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder()
+            .addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()) {
+            var observe = new Observability(sdk);
+            var root = observe.trace("SendMessage", SignalKind.CLIENT, Map.of());
+            io.opentelemetry.context.Context captured;
+            try (var scope = root.makeCurrent()) { captured = TraceContextPropagation.capture(); }
+            var result = new java.util.concurrent.CompletableFuture<String>();
+            var callback = TraceContextPropagation.<String, Throwable>wrapBiConsumer(captured, (value, error) -> {
+                observe.trace("SendMessage", SignalKind.SERVER, Map.of()).end();
+                result.complete(value);
+            });
+            worker.submit(() -> callback.accept("ok", null)).get();
+            assertEquals("ok", result.get());
+            var failing = TraceContextPropagation.<String>wrapConsumer(captured, value -> { throw new IllegalStateException(); });
+            assertThrows(java.util.concurrent.ExecutionException.class, () -> worker.submit(() -> failing.accept("x")).get());
+            assertFalse(worker.submit(() -> Span.current().getSpanContext().isValid()).get());
+            root.end();
+            var spans = exporter.getFinishedSpanItems();
+            assertEquals(spans.get(1).getSpanId(), spans.get(0).getParentSpanId());
+        } finally { worker.shutdownNow(); }
+    }
     @Test void propagatesAcrossExecutorAndPersistedHeadersWithoutLeakingWorkerContext() throws Exception {
         var exporter = InMemorySpanExporter.create();
         var worker = java.util.concurrent.Executors.newSingleThreadExecutor();

@@ -25,6 +25,8 @@ import io.opentelemetry.context.Scope;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /** W3C Trace Context helpers for application transport carriers. */
 public final class TraceContextPropagation {
@@ -64,6 +66,20 @@ public final class TraceContextPropagation {
     public static Executor wrap(Executor executor) {
         Objects.requireNonNull(executor, "executor is required");
         return task -> executor.execute(Context.current().wrap(task));
+    }
+
+    /** Wraps an asynchronous callback with the captured task or request context. */
+    public static <T> Consumer<T> wrapConsumer(Context context, Consumer<T> callback) {
+        Objects.requireNonNull(context, "context is required");
+        Objects.requireNonNull(callback, "callback is required");
+        return value -> { try (Scope ignored = context.makeCurrent()) { callback.accept(value); } };
+    }
+
+    /** Wraps a two-argument completion callback with the captured context. */
+    public static <T, U> BiConsumer<T, U> wrapBiConsumer(Context context, BiConsumer<T, U> callback) {
+        Objects.requireNonNull(context, "context is required");
+        Objects.requireNonNull(callback, "callback is required");
+        return (first, second) -> { try (Scope ignored = context.makeCurrent()) { callback.accept(first, second); } };
     }
 
     /** Injects a previously captured context into a transport or persistent task carrier. */
