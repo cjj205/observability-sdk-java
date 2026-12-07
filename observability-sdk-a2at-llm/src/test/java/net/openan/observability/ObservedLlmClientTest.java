@@ -59,20 +59,6 @@ class ObservedLlmClientTest {
         }
     }
 
-    @Test void absentAndUnknownZeroUsageDoNotCreateTokenSamples() {
-        var reader = InMemoryMetricReader.create();
-        try (var sdk = OpenTelemetrySdk.builder().setMeterProvider(SdkMeterProvider.builder().registerMetricReader(reader).build()).build()) {
-            LLMClient missing = (messages, schema, temperature, max) -> new LLMResponse("ok", "m", Map.of(), Map.of());
-            LLMClient unknown = (messages, schema, temperature, max) -> new LLMResponse("ok", "m",
-                Map.of("prompt_tokens", 0, "completion_tokens", 0, "total_tokens", 0), Map.of());
-            new ObservedLlmClient(missing, new Observability(sdk), "openai", "chat", "text", null, null)
-                .structured(List.of(), Map.of(), null, null);
-            new ObservedLlmClient(unknown, new Observability(sdk), "openai", "chat", "text", null, null)
-                .structured(List.of(), Map.of(), null, null);
-            assertTrue(reader.collectAllMetrics().stream().noneMatch(m -> m.getName().equals(INPUT) || m.getName().equals(OUTPUT)));
-        }
-    }
-
     @Test void partialUsageRecordsOnlyTheKnownDirection() {
         var reader = InMemoryMetricReader.create();
         try (var sdk = OpenTelemetrySdk.builder().setMeterProvider(SdkMeterProvider.builder().registerMetricReader(reader).build()).build()) {
@@ -85,20 +71,15 @@ class ObservedLlmClientTest {
         }
     }
 
-    @Test void explicitPresenceDistinguishesRealZeroFromUnavailableUsage() {
+    @Test void zeroUsageIsRecordedAndReportedToListener() {
         var reader = InMemoryMetricReader.create();
         try (var sdk = OpenTelemetrySdk.builder().setMeterProvider(SdkMeterProvider.builder().registerMetricReader(reader).build()).build()) {
-            var observe = new Observability(sdk);
-            var unknown = new ObservedLlmClient((messages, schema, temperature, max) ->
-                new LLMResponse("ok", "m", Map.of("prompt_tokens", 3, "completion_tokens", 2), Map.of("usagePresent", false)),
-                observe, "openai", "chat", "text", null, null);
-            unknown.structured(List.of(), Map.of(), null, null);
-            assertTrue(reader.collectAllMetrics().stream().noneMatch(m -> m.getName().equals(INPUT) || m.getName().equals(OUTPUT)));
             var captured = new AtomicReference<List<Long>>();
-            var zero = new ObservedLlmClient((messages, schema, temperature, max) ->
-                new LLMResponse("ok", "m", Map.of("prompt_tokens", 0, "completion_tokens", 0), Map.of("usagePresent", true)),
-                observe, "openai", "chat", "text", null, null, (input, output) -> captured.set(List.of(input, output)));
-            zero.structured(List.of(), Map.of(), null, null);
+            var client = new ObservedLlmClient((messages, schema, temperature, max) ->
+                new LLMResponse("ok", "m", Map.of("prompt_tokens", 0, "completion_tokens", 0), Map.of()),
+                new Observability(sdk), "openai", "chat", "text", null, null,
+                (input, output) -> captured.set(List.of(input, output)));
+            client.structured(List.of(), Map.of(), null, null);
             assertEquals(List.of(0L, 0L), captured.get());
             assertEquals(0, point(reader, INPUT).getValue());
             assertEquals(0, point(reader, OUTPUT).getValue());

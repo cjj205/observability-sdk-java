@@ -316,8 +316,7 @@ responses or the Task lifecycle.
 ### A2A-T LLM token usage
 
 `observability-sdk-a2at-llm` provides `ObservedLlmClient`. Configure the actual provider, operation, modality, agent,
-and requested model, then wrap the application's `LLMClient`. It records input and output token metrics only when the
-response reports usage; it does not estimate missing usage. An optional listener exposes the observed counts to the
+and requested model, then wrap the application's `LLMClient`. It records non-negative token counts returned in the response. A2A-T may return zeroes when provider usage is missing, so these values cannot be distinguished from reported zeroes. An optional listener exposes the observed counts to the
 application.
 
 ### Log4j2 bridge

@@ -305,7 +305,7 @@ A2A Java 1.2 的标准流式方法没有完成阶段。包装器只在这些方�
 
 ### A2A-T LLM Token 用量
 
-`observability-sdk-a2at-llm` 提供 `ObservedLlmClient`。应用按实际调用配置 Provider、Operation、Modality、Agent 和请求模型，再包装自己的 `LLMClient`。只有模型响应中包含 Usage 时才记录输入、输出 Token 指标；缺少 Usage 时不会估算。可选监听器可将实际用量传回业务代码。
+`observability-sdk-a2at-llm` 提供 `ObservedLlmClient`。应用按实际调用配置 Provider、Operation、Modality、Agent 和请求模型，再包装自己的 `LLMClient`。记录响应中返回的非负 Token 数；A2A-T 在提供方未返回 Usage 时可能填入零，无法与真实零值区分。可选监听器可将实际用量传回业务代码。
 
 ### Log4j2 桥接
 
