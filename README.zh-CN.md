@@ -54,6 +54,8 @@ Trace 和 Log 的批处理队列位于内存中。导出重试、`flush()` 或 C
 
 各框架的自动采集范围、接入位置和成本记录方法见 [框架接入与覆盖](doc/zh/框架接入与覆盖.md)。
 
+具体输入、OTel 字段、单位及关联示例见 [OTel 映射说明](doc/zh/OTel映射说明.md)。
+
 ## 快速开始
 
 需要 JDK 17+、Maven 和可用的 OpenTelemetry Collector。

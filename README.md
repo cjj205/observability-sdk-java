@@ -58,6 +58,8 @@ The root Maven build includes only the core SDK. For source development, run `mv
 
 See [integration coverage](doc/en/integration-coverage.md) for framework boundaries, integration locations and a method for measuring adoption cost.
 
+See [OTel mapping](doc/en/otel-mapping.md) for concrete input, field, unit and correlation examples.
+
 ## Quick start
 
 JDK 17+, Maven, and a reachable OpenTelemetry Collector are required.
