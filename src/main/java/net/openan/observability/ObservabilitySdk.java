@@ -78,6 +78,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     private final TrackingMetricExporter metricExporter;
     private final TrackingLogRecordExporter logExporter;
     private final SdkConfig providerConfig;
+    private volatile SdkConfig activeConfig;
 
     private ObservabilitySdk(OpenTelemetrySdk otel, AtomicLong exportFailures, boolean enabled,
         TrackingSpanExporter spanExporter, TrackingMetricExporter metricExporter, TrackingLogRecordExporter logExporter,
@@ -90,6 +91,7 @@ public final class ObservabilitySdk implements AutoCloseable {
         this.metricExporter = metricExporter;
         this.logExporter = logExporter;
         this.providerConfig = providerConfig;
+        this.activeConfig = providerConfig;
     }
 
     /** Starts the SDK and configures OTLP exporters from the supplied configuration. */
@@ -298,6 +300,7 @@ public final class ObservabilitySdk implements AutoCloseable {
                 spanExporter.replace(replacement.spans()),
                 metricExporter.replace(replacement.metrics()),
                 logExporter.replace(replacement.logs())));
+            activeConfig = config;
             retired.whenComplete(() -> {
                 reconfiguring.set(false);
                 if (retired.isSuccess()) result.succeed(); else result.fail();
@@ -324,6 +327,20 @@ public final class ObservabilitySdk implements AutoCloseable {
         exporters.spans().shutdown();
         exporters.metrics().shutdown();
         exporters.logs().shutdown();
+    }
+
+    /**
+     * Returns the active export configuration without headers, endpoint path, or TLS material.
+     * During an exporter replacement, the snapshot may describe either configuration.
+     *
+     * @return immutable diagnostic snapshot
+     */
+    public Map<String, String> diagnosticSummary() {
+        var summary = new java.util.HashMap<>(activeConfig.diagnosticSummary());
+        var provider = providerConfig.diagnosticSummary();
+        summary.put("serviceNameSource", provider.get("serviceNameSource"));
+        summary.put("metricIntervalSource", provider.get("metricIntervalSource"));
+        return Map.copyOf(summary);
     }
 
     /**

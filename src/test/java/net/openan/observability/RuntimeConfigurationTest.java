@@ -92,9 +92,11 @@ class RuntimeConfigurationTest {
             try (var sdk = ObservabilitySdk.start(config(first.endpoint()).header("x-target", "first").build())) {
                 record(sdk);
                 assertTrue(sdk.flush(5, TimeUnit.SECONDS));
+                assertEquals(first.endpoint(), sdk.diagnosticSummary().get("endpointOrigin"));
                 var update = sdk.updateExporters(config(second.endpoint()).header("x-target", "second").build());
                 update.join(5, TimeUnit.SECONDS);
                 assertTrue(update.isSuccess());
+                assertEquals(second.endpoint(), sdk.diagnosticSummary().get("endpointOrigin"));
                 record(sdk);
                 assertTrue(sdk.flush(5, TimeUnit.SECONDS));
             }

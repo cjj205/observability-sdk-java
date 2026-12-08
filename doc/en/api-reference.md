@@ -44,6 +44,10 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 
 Use it before a short-lived process exits.
 
+### `diagnosticSummary()`
+
+Returns the active export endpoint origin, protocol, service name, metric interval, export timeout, and their configuration sources (`builder`, `environment`, or `default`). Endpoint paths, header names and values, and TLS material are omitted; the host and service name are included and may be sensitive in your environment. The SDK does not log this snapshot automatically. A replacement in progress may return either configuration.
+
 ### `exportFailureCounts()`
 
 Returns an immutable local snapshot of cumulative failed export batches, keyed by `trace`, `metric`, and `log`. Counts reset when the SDK is recreated, not when it is flushed or exporters are updated. They exclude queue drops, validation rejections and failures before exporter invocation; they cannot confirm backend storage. The three values may be read at slightly different instants.

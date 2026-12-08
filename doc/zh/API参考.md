@@ -48,6 +48,10 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 }
 ```
 
+### `diagnosticSummary()`
+
+返回生效的导出地址 origin、协议、服务名、指标间隔、导出超时及配置来源（`builder`、`environment` 或 `default`）。结果不包含地址路径、请求头名称和值或 TLS 材料；主机名和服务名仍可能属于敏感信息。SDK 不会自动打印此快照。导出器正在切换时可能读到切换前或切换后的配置。
+
 ### `exportFailureCounts()`
 
 返回不可变的本地快照，按 `trace`、`metric` 和 `log` 分别统计累计导出失败批次。计数随 SDK 实例重建归零，不因 flush 或更新导出器归零。不包含队列丢弃、校验拒绝和未到达导出器的失败，也不能确认后端存储；三个数值可能在略有不同的时刻读取。
