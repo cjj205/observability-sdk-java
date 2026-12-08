@@ -111,6 +111,8 @@ var config = SdkConfig.builder()
 
 校验不通过时，该条信号不会导出，SDK 会记录不含业务属性值的诊断日志。
 
+`SignalNames.Trace`、`SignalNames.Metric`、`SignalNames.Log` 和 `SignalNames.Attribute` 提供与内置运行时定义对应的编译期字符串常量。`Trace.STEP_PREFIX` 和 `Trace.SUBSTEP_PREFIX` 需要追加非空名称。属性常量并不代表该属性适用于所有信号；允许字段、必填项、类型、单位和状态请查信号目录。Java 会在编译时内联字符串常量，切换 SDK 版本后请重新编译使用方。
+
 ### `trace`
 
 ```java

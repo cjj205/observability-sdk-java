@@ -94,6 +94,7 @@ import net.openan.observability.LogSeverity;
 import net.openan.observability.ObservabilitySdk;
 import net.openan.observability.SdkConfig;
 import net.openan.observability.SignalKind;
+import net.openan.observability.SignalNames;
 
 try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
         .serviceName("diagnosis-agent")
@@ -118,8 +119,8 @@ try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
         "workflow.id", "wf-001",
         "workflow.type", "fault-diagnosis",
         "workflow.status", "running");
-    try (var span = observe.trace("workflow", SignalKind.INTERNAL, workflow)) {
-        observe.metric("workflow.duration", 42, Map.of(
+    try (var span = observe.trace(SignalNames.Trace.WORKFLOW, SignalKind.INTERNAL, workflow)) {
+        observe.metric(SignalNames.Metric.WORKFLOW_DURATION, 42, Map.of(
             "workflow.type", "fault-diagnosis",
             "workflow.status", "completed"));
         span.attributes(Map.of("workflow.status", "completed"));

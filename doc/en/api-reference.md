@@ -107,6 +107,8 @@ The object returned by `sdk.observe()` records the three signal types. Attribute
 
 An invalid signal is not exported. The SDK writes a diagnostic message without business attribute values.
 
+`SignalNames.Trace`, `SignalNames.Metric`, `SignalNames.Log` and `SignalNames.Attribute` provide compile-time string constants matching the bundled runtime definitions. `Trace.STEP_PREFIX` and `Trace.SUBSTEP_PREFIX` need a nonempty suffix. A constant does not make every attribute valid for every signal; use the signal catalog for allowed fields, required fields, types, units and states. Java inlines string constants at compilation, so recompile consumers after changing SDK versions.
+
 ### `trace`
 
 ```java

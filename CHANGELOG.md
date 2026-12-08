@@ -4,6 +4,8 @@
 
 ### Included
 
+- Compile-time signal and attribute names checked against the bundled runtime definitions.
+
 - Local lifecycle status and bundled signal definition version snapshots.
 
 - Optional A2A payload suppression for request/response span attributes and structured message log bodies.
