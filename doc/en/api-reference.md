@@ -44,6 +44,10 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 
 Use it before a short-lived process exits.
 
+### `exportFailureCounts()`
+
+Returns an immutable local snapshot of cumulative failed export batches, keyed by `trace`, `metric`, and `log`. Counts reset when the SDK is recreated, not when it is flushed or exporters are updated. They exclude queue drops, validation rejections and failures before exporter invocation; they cannot confirm backend storage. The three values may be read at slightly different instants.
+
 ### `close()`
 
 Closes the OpenTelemetry providers. Try-with-resources is recommended; do not use the SDK afterwards.

@@ -327,6 +327,18 @@ public final class ObservabilitySdk implements AutoCloseable {
     }
 
     /**
+     * Returns cumulative failed export batches for each signal since this SDK instance started.
+     * Queue drops, rejected inputs, and failures that do not reach an exporter are not counted.
+     * Values can change while the snapshot is being read and are not reset by flush or exporter updates.
+     *
+     * @return immutable snapshot keyed by trace, metric, and log
+     */
+    public Map<String, Long> exportFailureCounts() {
+        return Map.of("trace", spanExporter.failures.get(), "metric", metricExporter.failures.get(),
+            "log", logExporter.failures.get());
+    }
+
+    /**
      * Waits for pending signals to be exported.
      *
      * @return {@code false} when a provider exceeds the supplied timeout or an exporter has failed since the
@@ -352,14 +364,16 @@ public final class ObservabilitySdk implements AutoCloseable {
         }
     }
 
-    private static void trackExport(CompletableResultCode result, AtomicLong exportFailures) {
+    private static void trackExport(CompletableResultCode result, AtomicLong exportFailures, AtomicLong failures) {
         if (result == null) {
             exportFailures.incrementAndGet();
+            failures.incrementAndGet();
             return;
         }
         result.whenComplete(() -> {
             if (!result.isSuccess()) {
                 exportFailures.incrementAndGet();
+                failures.incrementAndGet();
             }
         });
     }
@@ -367,6 +381,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     private static final class TrackingSpanExporter implements SpanExporter {
         private volatile SpanExporter delegate;
         private final AtomicLong exportFailures;
+        private final AtomicLong failures = new AtomicLong();
 
         private TrackingSpanExporter(SpanExporter delegate, AtomicLong exportFailures) {
             this.delegate = delegate;
@@ -377,10 +392,11 @@ public final class ObservabilitySdk implements AutoCloseable {
         public CompletableResultCode export(java.util.Collection<SpanData> spans) {
             try {
                 CompletableResultCode result = delegate.export(spans);
-                trackExport(result, exportFailures);
+                trackExport(result, exportFailures, failures);
                 return result;
             } catch (RuntimeException | Error e) {
                 exportFailures.incrementAndGet();
+                failures.incrementAndGet();
                 throw e;
             }
         }
@@ -399,6 +415,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     private static final class TrackingMetricExporter implements MetricExporter {
         private volatile MetricExporter delegate;
         private final AtomicLong exportFailures;
+        private final AtomicLong failures = new AtomicLong();
 
         private TrackingMetricExporter(MetricExporter delegate, AtomicLong exportFailures) {
             this.delegate = delegate;
@@ -424,10 +441,11 @@ public final class ObservabilitySdk implements AutoCloseable {
         public CompletableResultCode export(java.util.Collection<MetricData> metrics) {
             try {
                 CompletableResultCode result = delegate.export(metrics);
-                trackExport(result, exportFailures);
+                trackExport(result, exportFailures, failures);
                 return result;
             } catch (RuntimeException | Error e) {
                 exportFailures.incrementAndGet();
+                failures.incrementAndGet();
                 throw e;
             }
         }
@@ -446,6 +464,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     private static final class TrackingLogRecordExporter implements LogRecordExporter {
         private volatile LogRecordExporter delegate;
         private final AtomicLong exportFailures;
+        private final AtomicLong failures = new AtomicLong();
 
         private TrackingLogRecordExporter(LogRecordExporter delegate, AtomicLong exportFailures) {
             this.delegate = delegate;
@@ -456,10 +475,11 @@ public final class ObservabilitySdk implements AutoCloseable {
         public CompletableResultCode export(java.util.Collection<LogRecordData> logs) {
             try {
                 CompletableResultCode result = delegate.export(logs);
-                trackExport(result, exportFailures);
+                trackExport(result, exportFailures, failures);
                 return result;
             } catch (RuntimeException | Error e) {
                 exportFailures.incrementAndGet();
+                failures.incrementAndGet();
                 throw e;
             }
         }

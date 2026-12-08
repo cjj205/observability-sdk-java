@@ -48,6 +48,10 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 }
 ```
 
+### `exportFailureCounts()`
+
+返回不可变的本地快照，按 `trace`、`metric` 和 `log` 分别统计累计导出失败批次。计数随 SDK 实例重建归零，不因 flush 或更新导出器归零。不包含队列丢弃、校验拒绝和未到达导出器的失败，也不能确认后端存储；三个数值可能在略有不同的时刻读取。
+
 ### `close()`
 
 关闭 OpenTelemetry provider。推荐使用 try-with-resources；关闭后不应继续使用此 SDK。

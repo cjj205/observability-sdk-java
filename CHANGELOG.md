@@ -4,6 +4,8 @@
 
 ### Included
 
+- Local export failure counts by signal and a bounded rejection counter for invalid inputs.
+
 - A2A/A2A-T, Workflow, and Agent Trace, Metric, and Log APIs.
 - Versioned signal definitions in `a2at.yaml`, `workflow.yaml`, and `agent.yaml`.
 - OTLP gRPC and HTTP/Protobuf export, request headers, trusted CA certificates, export timeout, and flush failure reporting.

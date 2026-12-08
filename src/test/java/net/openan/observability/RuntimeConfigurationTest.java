@@ -19,6 +19,7 @@
 
 package net.openan.observability;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,6 +53,36 @@ class RuntimeConfigurationTest {
             assertTrue(receiver.paths.contains("/v1/traces"));
             assertTrue(receiver.paths.contains("/v1/metrics"));
             assertTrue(receiver.paths.contains("/v1/logs"));
+        }
+    }
+
+    @Test
+    void exportFailureCountsDistinguishSignalsAndSurviveRecovery() throws Exception {
+        var rejectTrace = new java.util.concurrent.atomic.AtomicBoolean(true);
+        HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            int status = rejectTrace.get() && exchange.getRequestURI().getPath().equals("/v1/traces") ? 400 : 200;
+            exchange.getResponseHeaders().set("Content-Type", "application/x-protobuf");
+            exchange.sendResponseHeaders(status, -1);
+            exchange.close();
+        });
+        server.start();
+        try (var sdk = ObservabilitySdk.start(config("http://localhost:" + server.getAddress().getPort()).build())) {
+            assertEquals(Map.of("trace", 0L, "metric", 0L, "log", 0L), sdk.exportFailureCounts());
+            record(sdk);
+            assertFalse(sdk.flush(5, TimeUnit.SECONDS));
+            var failed = sdk.exportFailureCounts();
+            assertTrue(failed.get("trace") > 0);
+            assertEquals(0L, failed.get("metric"));
+            assertEquals(0L, failed.get("log"));
+            assertThrows(UnsupportedOperationException.class, () -> failed.put("trace", 0L));
+            rejectTrace.set(false);
+            record(sdk);
+            assertTrue(sdk.flush(5, TimeUnit.SECONDS));
+            assertEquals(failed, sdk.exportFailureCounts());
+        } finally {
+            server.stop(0);
         }
     }
 
