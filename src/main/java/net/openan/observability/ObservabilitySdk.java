@@ -74,6 +74,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean enabled;
     private final AtomicBoolean reconfiguring = new AtomicBoolean();
+    private final Object lifecycleLock = new Object();
     private final TrackingSpanExporter spanExporter;
     private final TrackingMetricExporter metricExporter;
     private final TrackingLogRecordExporter logExporter;
@@ -282,7 +283,9 @@ public final class ObservabilitySdk implements AutoCloseable {
      * <p>The resource identity, payload policy, metric interval, and batch processor settings cannot change on a running
      * provider. Build a new SDK instance when those settings need to change. The method first builds all
      * replacement exporters and flushes the current providers. If either step fails, the active exporters
-     * remain in use.
+     * remain in use. If the SDK closes before replacement, new exporters are shut down and the update fails.
+     * Once replacement has happened, failure to shut down an old exporter reports failure but does not roll back
+     * the replacement; inspect {@link #diagnosticSummary()} for the active configuration.
      */
     public CompletableResultCode updateExporters(SdkConfig config) {
         if (config == null || closed.get() || !reconfiguring.compareAndSet(false, true)) {
@@ -305,17 +308,20 @@ public final class ObservabilitySdk implements AutoCloseable {
             otel.getSdkLoggerProvider().forceFlush()));
         CompletableResultCode result = new CompletableResultCode();
         drained.whenComplete(() -> {
-            if (!drained.isSuccess()) {
-                closeExporters(replacement);
-                reconfiguring.set(false);
-                result.fail();
-                return;
+            CompletableResultCode retired;
+            synchronized (lifecycleLock) {
+                if (!drained.isSuccess() || closed.get()) {
+                    closeExporters(replacement);
+                    reconfiguring.set(false);
+                    result.fail();
+                    return;
+                }
+                retired = CompletableResultCode.ofAll(List.of(
+                    spanExporter.replace(replacement.spans()),
+                    metricExporter.replace(replacement.metrics()),
+                    logExporter.replace(replacement.logs())));
+                activeConfig = config;
             }
-            CompletableResultCode retired = CompletableResultCode.ofAll(List.of(
-                spanExporter.replace(replacement.spans()),
-                metricExporter.replace(replacement.metrics()),
-                logExporter.replace(replacement.logs())));
-            activeConfig = config;
             retired.whenComplete(() -> {
                 reconfiguring.set(false);
                 if (retired.isSuccess()) result.succeed(); else result.fail();
@@ -392,9 +398,11 @@ public final class ObservabilitySdk implements AutoCloseable {
     /** Closes all providers and releases exporter resources. This operation is idempotent. */
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
-            otel.close();
+        boolean closeProviders;
+        synchronized (lifecycleLock) {
+            closeProviders = closed.compareAndSet(false, true);
         }
+        if (closeProviders) otel.close();
     }
 
     private static void trackExport(CompletableResultCode result, AtomicLong exportFailures, AtomicLong failures) {

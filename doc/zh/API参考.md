@@ -68,7 +68,7 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 
 `setEnabled(boolean)` 控制是否创建新的观测信号，`isEnabled()` 返回当前状态。关闭后，已经创建的 Span 仍可结束并导出。
 
-`CompletableResultCode updateExporters(SdkConfig config)` 可更新三类信号的 OTLP endpoint、协议、请求头、TLS 材料和导出超时。SDK 先创建新 exporter 并 flush 当前 provider；`serviceName`、指标间隔或批处理参数发生变化时会拒绝更新，需新建 SDK 实例。
+`CompletableResultCode updateExporters(SdkConfig config)` 可更新三类信号的 OTLP endpoint、协议、请求头、TLS 材料和导出超时。SDK 先创建新 exporter 并 flush 当前 provider；`serviceName`、正文策略、指标间隔或批处理参数发生变化时会拒绝更新，需新建 SDK 实例。若替换前关闭 SDK，更新失败并关闭新 exporter；若替换后关闭旧 exporter 失败，更新会报告失败但不会回滚新配置，可通过 `diagnosticSummary()` 查看。
 
 ## `SdkConfig` 与 `SdkConfig.Builder`
 

@@ -64,7 +64,7 @@ Closes the OpenTelemetry providers. Try-with-resources is recommended; do not us
 
 `setEnabled(boolean)` controls creation of new telemetry, and `isEnabled()` returns its current value. Existing spans can still be ended after disabling.
 
-`CompletableResultCode updateExporters(SdkConfig config)` replaces the OTLP endpoint, protocol, headers, TLS material, and export timeout for all three signals. It builds all replacements and flushes the current providers first. A changed `serviceName`, metric interval, or batch configuration is rejected; start a new SDK instance for those changes.
+`CompletableResultCode updateExporters(SdkConfig config)` replaces the OTLP endpoint, protocol, headers, TLS material, and export timeout for all three signals. It builds all replacements and flushes the current providers first. A changed `serviceName`, payload policy, metric interval, or batch configuration is rejected; start a new SDK instance for those changes. Closing the SDK before replacement aborts the update and shuts down the new exporters. If retiring an old exporter fails after replacement, the update reports failure without reverting the new configuration; inspect `diagnosticSummary()`.
 
 ## `SdkConfig` and `SdkConfig.Builder`
 

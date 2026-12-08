@@ -127,6 +127,55 @@ class RuntimeConfigurationTest {
     }
 
     @Test
+    void closeDuringExporterUpdateDoesNotInstallReplacement() throws Exception {
+        var traceStarted = new java.util.concurrent.CountDownLatch(1);
+        var releaseTrace = new java.util.concurrent.CountDownLatch(1);
+        var serverExecutor = java.util.concurrent.Executors.newCachedThreadPool();
+        var closeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.setExecutor(serverExecutor);
+        server.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            if (exchange.getRequestURI().getPath().equals("/v1/traces")) {
+                traceStarted.countDown();
+                try { releaseTrace.await(10, TimeUnit.SECONDS); }
+                catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+            }
+            exchange.getResponseHeaders().set("Content-Type", "application/x-protobuf");
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try (Receiver replacement = Receiver.start()) {
+            String initial = "http://localhost:" + server.getAddress().getPort();
+            var sdk = ObservabilitySdk.start(config(initial).exportTimeout(Duration.ofSeconds(10)).build());
+            try {
+                record(sdk);
+                var update = sdk.updateExporters(config(replacement.endpoint()).exportTimeout(Duration.ofSeconds(10)).build());
+                assertTrue(traceStarted.await(5, TimeUnit.SECONDS));
+                var close = closeExecutor.submit(sdk::close);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (!sdk.runtimeStatus().get("closed") && System.nanoTime() < deadline) Thread.onSpinWait();
+                assertTrue(sdk.runtimeStatus().get("closed"));
+                releaseTrace.countDown();
+                update.join(10, TimeUnit.SECONDS);
+                close.get(10, TimeUnit.SECONDS);
+                assertFalse(update.isSuccess());
+                assertEquals(initial, sdk.diagnosticSummary().get("endpointOrigin"));
+                assertFalse(sdk.runtimeStatus().get("reconfiguring"));
+                assertTrue(replacement.paths.isEmpty());
+            } finally {
+                releaseTrace.countDown();
+                sdk.close();
+            }
+        } finally {
+            server.stop(0);
+            serverExecutor.shutdownNow();
+            closeExecutor.shutdownNow();
+        }
+    }
+
+    @Test
     void payloadPolicyIsAppliedToActualOtlpExports() throws Exception {
         var bodies = new ConcurrentLinkedQueue<String>();
         HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
