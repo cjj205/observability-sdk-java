@@ -233,7 +233,7 @@ Optional integrations use separate Maven POMs and are not included in the core a
 
 - [`observability-sdk-a2a-java`](observability-sdk-a2a-java/) wraps A2A Java 1.2 client transports and server request handlers. It collects synchronous protocol calls and propagates W3C context. Server headers must be supplied by the host framework. The standard client streaming API has no completion callback, so it only propagates context; the overload that accepts the real transport completion stage records the full stream. Server stream spans end with the publisher; unary server spans measure handler invocation, not task completion.
 - [`observability-sdk-a2at-llm`](observability-sdk-a2at-llm/) records token metrics from usage actually returned by an A2A-T LLM client; it does not estimate missing usage.
-- [`observability-sdk-log4j2`](observability-sdk-log4j2/) forwards events with a configured Marker and can use MDC `traceId` and `spanId` when there is no current context.
+- [`observability-sdk-log4j2`](observability-sdk-log4j2/) forwards events with a configured Marker. `create` validates structured signal attributes and prefers valid MDC IDs; `createGeneral` accepts ordinary MDC fields and prefers a valid current context.
 
 ## Examples and verification
 

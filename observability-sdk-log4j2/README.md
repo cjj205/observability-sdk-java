@@ -12,16 +12,16 @@ For every matching event, the bridge:
 2. copies MDC (`ThreadContext`) entries as SDK log attributes;
 3. maps the Log4j2 level to SDK `LogSeverity`;
 4. uses the formatted Log4j2 message as the log body;
-5. uses `traceId` and `spanId` from MDC for correlation when both are valid W3C hexadecimal IDs; otherwise it uses the current OpenTelemetry context.
+5. removes `traceId` and `spanId` from MDC attributes. `create` uses valid MDC IDs first; `createGeneral` prefers a valid current OpenTelemetry context.
 
-The bridge does not export events without the Marker. It does not alter normal Log4j2 appenders, redact exception content, or infer SDK attributes. Attribute validation is still performed by the SDK YAML definitions.
+The bridge does not export events without the Marker. It does not alter normal Log4j2 appenders, redact exception content, or infer SDK attributes. `create` applies structured signal definitions to MDC, so unrelated MDC keys can cause the entire log to be rejected. `createGeneral` uses general-log rules for ordinary MDC fields.
 
 ## Prerequisites
 
 - JDK 17 or later.
 - An application using Log4j2 Core.
 - An initialized `ObservabilitySdk`; configure its OTLP endpoint and Collector as described in the root [README](../README.md).
-- An SDK log signal name whose required attributes can be supplied by MDC.
+- For `create`, an SDK log signal name whose required attributes can be supplied by MDC. For `createGeneral`, an event name.
 
 The bridge has a `provided` dependency on `log4j-core`. The consuming application must provide its own compatible Log4j2 implementation.
 
@@ -54,6 +54,10 @@ mvn -B -ntp clean package
 ```
 
 The bridge is currently an independent Maven module; it is not included by the root SDK build.
+
+## Choose structured or general logs
+
+`create(name, observe, markerName, eventName)` keeps structured signal validation. Use `createGeneral(name, observe, markerName, eventName)` for ordinary application logs and MDC fields. Both require the configured Marker. The general bridge forwards the event timestamp and exception to `logRecord`; the SDK applies general-log sanitization, which cannot identify all secrets or personal information. Review messages and MDC before export.
 
 ## Register the Appender
 

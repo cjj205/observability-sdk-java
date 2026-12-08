@@ -317,7 +317,7 @@ A2A Java 1.2 的标准流式方法没有完成阶段。包装器只在这些方�
 
 ### Log4j2 桥接
 
-`observability-sdk-log4j2` 提供 `OpenanObservabilityLog4j2Appender.create(...)`。将它注册到 Log4j2，并指定 Marker 和有效的结构化日志名；不带该 Marker 的日志会被忽略。Appender 将普通 MDC 内容复制为属性，并映射 Log4j2 日志级别。它会从属性中移除 MDC `traceId`、`spanId`；当前线程没有 OTel 上下文时，只将这两个值用于日志关联。
+`observability-sdk-log4j2` 提供 `OpenanObservabilityLog4j2Appender.create(...)`。将它注册到 Log4j2，并指定 Marker 和有效的结构化日志名；不带该 Marker 的日志会被忽略。Appender 将普通 MDC 内容复制为属性，并映射 Log4j2 日志级别。它会从属性中移除 MDC `traceId`、`spanId`；`create` 保留 MDC 优先的关联方式。`createGeneral(...)` 使用通用日志规则，并优先使用有效的当前 OTel 上下文。
 
 ## 信号名称速查
 

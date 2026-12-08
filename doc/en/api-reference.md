@@ -332,7 +332,7 @@ application.
 `observability-sdk-log4j2` provides `OpenanObservabilityLog4j2Appender.create(...)`. Register it with Log4j2 and choose
 a marker and a valid structured SDK log name. Events without that marker are ignored. The appender copies ordinary MDC
 attributes and maps Log4j2 severity to `LogSeverity`. It removes MDC `traceId` and `spanId` from the attribute map and
-uses them only for correlation when there is no current OTel context.
+uses valid MDC IDs for correlation before the current context in the existing `create(...)` method. `createGeneral(...)` uses general-log rules and prefers a valid current OTel context.
 
 ## Signal name quick reference
 

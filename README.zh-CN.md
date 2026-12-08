@@ -208,7 +208,7 @@ HTTP/Protobuf 填写 Collector 基地址，SDK 自动追加 `/v1/traces`、`/v1/
 
 - [`observability-sdk-a2a-java/`](observability-sdk-a2a-java/) 为 A2A Java 1.2 客户端 Transport 与服务端 RequestHandler 提供包装器。客户端自动采集同步操作、协议元数据和耗时，并注入 W3C 上下文；服务端包装器从应用提供的入站请求头提取上下文。A2A Java 1.2 的标准客户端流式接口没有完成回调，因此该接口只传播上下文，不创建不完整的流 Span；要采集客户端流，需要使用带真实完成阶段的重载。服务端流 Span 覆盖到 Publisher 终止，普通服务端 Span 只测量处理方法调用时间，不代表 A2A Task 已完成。
 - [`observability-sdk-a2at-llm/`](observability-sdk-a2at-llm/) 从 A2A-T LLM 响应中已有的 Usage 记录采集输入和输出 Token 指标。响应没有 Usage 时不生成估算值。
-- [`observability-sdk-log4j2/`](observability-sdk-log4j2/) 仅转发带指定 Marker 的日志，将普通 MDC 内容复制为属性；`traceId`、`spanId` 会从属性中移除，仅在没有当前上下文时用于关联日志。
+- [`observability-sdk-log4j2/`](observability-sdk-log4j2/) 仅转发带指定 Marker 的日志。`create` 按结构化信号白名单校验 MDC；`createGeneral` 使用通用日志规则接收普通 MDC 字段，并优先使用当前 Trace 上下文。
 
 本地存储栈和独立消费者均提供双语说明：[Consumer Smoke](consumer-smoke/README.md) · [Consumer Smoke 中文版](consumer-smoke/README.zh-CN.md)；[Local Storage](deploy/local-storage/README.md) · [本地存储中文版](deploy/local-storage/README.zh-CN.md)。
 

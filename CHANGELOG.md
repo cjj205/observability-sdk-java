@@ -4,6 +4,8 @@
 
 ### Included
 
+- Optional Log4j2 general-log bridge for ordinary MDC, while preserving the existing structured bridge.
+
 - Local export failure counts by signal, a bounded rejection counter, a configuration diagnostic summary, and opt-in validation debug details.
 
 - A2A/A2A-T, Workflow, and Agent Trace, Metric, and Log APIs.
