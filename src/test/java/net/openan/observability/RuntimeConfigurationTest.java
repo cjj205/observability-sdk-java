@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import io.opentelemetry.sdk.metrics.data.MetricDataType;
+import io.opentelemetry.sdk.testing.exporter.InMemoryMetricExporter;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.Map;
@@ -53,6 +55,33 @@ class RuntimeConfigurationTest {
                 assertTrue(sdk.runtimeStatus().get("closed"));
             } finally {
                 sdk.close();
+            }
+        }
+    }
+
+    @Test
+    void histogramAggregationControlsExportAndCannotChangeOnRunningProvider() throws Exception {
+        String key = "OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION";
+        var classic = SdkConfig.builder().build(Map.of());
+        var exponential = SdkConfig.builder().build(Map.of(key, "base2_exponential_bucket_histogram"));
+        for (var config : java.util.List.of(classic, exponential)) {
+            try (var sdk = ObservabilitySdk.start(config)) {
+                var field = ObservabilitySdk.class.getDeclaredField("metricExporter");
+                field.setAccessible(true);
+                Object tracking = field.get(sdk);
+                var replace = tracking.getClass().getDeclaredMethod("replace", io.opentelemetry.sdk.metrics.export.MetricExporter.class);
+                replace.setAccessible(true);
+                var exporter = InMemoryMetricExporter.create();
+                replace.invoke(tracking, exporter);
+                sdk.observe().metric("task.duration", 42000, Map.of("task.type", "diagnosis", "task.object", "demo"));
+                assertTrue(sdk.flush(5, TimeUnit.SECONDS));
+                var metric = exporter.getFinishedMetricItems().stream()
+                    .filter(item -> item.getName().endsWith("task.duration")).findFirst().orElseThrow();
+                assertEquals(config == classic ? MetricDataType.HISTOGRAM : MetricDataType.EXPONENTIAL_HISTOGRAM,
+                    metric.getType());
+                var update = sdk.updateExporters(config == classic ? exponential : classic);
+                update.join(5, TimeUnit.SECONDS);
+                assertFalse(update.isSuccess());
             }
         }
     }

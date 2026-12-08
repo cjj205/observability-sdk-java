@@ -31,6 +31,16 @@ class SdkConfigTest {
     @TempDir Path tempDir;
 
     @Test
+    void histogramAggregationDefaultsToClassicAndValidatesEnvironment() {
+        String key = "OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION";
+        assertEquals("explicit_bucket_histogram", SdkConfig.builder().build(Map.of()).histogramAggregation);
+        var exponential = SdkConfig.builder().build(Map.of(key, "BASE2_EXPONENTIAL_BUCKET_HISTOGRAM"));
+        assertEquals("base2_exponential_bucket_histogram", exponential.histogramAggregation);
+        assertEquals("environment", exponential.diagnosticSummary().get("histogramAggregationSource"));
+        assertThrows(IllegalArgumentException.class, () -> SdkConfig.builder().build(Map.of(key, "unknown")));
+    }
+
+    @Test
     void explicitValuesOverrideEnvironment() {
         var config = SdkConfig.builder()
             .endpoint("http://localhost:4317")

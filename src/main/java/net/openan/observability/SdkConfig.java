@@ -43,6 +43,7 @@ public final class SdkConfig {
     final String protocol;
     final String serviceName;
     final Duration metricInterval;
+    final String histogramAggregation;
     final Duration exportTimeout;
     final Map<String, String> headers;
     final byte[] trustedCertificates;
@@ -77,6 +78,10 @@ public final class SdkConfig {
             throw new IllegalArgumentException("Invalid OTEL_EXPORTER_OTLP_ENDPOINT");
         }
 
+        histogramAggregation = select(null, env.get("OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION"), "explicit_bucket_histogram").toLowerCase(Locale.ROOT);
+        if (!histogramAggregation.equals("explicit_bucket_histogram") && !histogramAggregation.equals("base2_exponential_bucket_histogram")) {
+            throw new IllegalArgumentException("Invalid OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION");
+        }
         serviceName = select(builder.serviceName, env.get("OTEL_SERVICE_NAME"), "unknown_service");
         try {
             metricInterval = builder.metricInterval != null
@@ -147,6 +152,7 @@ public final class SdkConfig {
             "protocol", source(builder.protocol, env.get("OTEL_EXPORTER_OTLP_PROTOCOL")),
             "serviceName", source(builder.serviceName, env.get("OTEL_SERVICE_NAME")),
             "metricInterval", source(builder.metricInterval, env.get("OTEL_METRIC_EXPORT_INTERVAL")),
+            "histogramAggregation", source(null, env.get("OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION")),
             "exportTimeout", source(builder.exportTimeout, env.get("OTEL_EXPORTER_OTLP_TIMEOUT")),
             "headers", source(builder.headers, env.get("OTEL_EXPORTER_OTLP_HEADERS")));
     }
@@ -165,6 +171,8 @@ public final class SdkConfig {
         return Map.ofEntries(Map.entry("endpointOrigin", endpoint.getScheme() + "://" + endpoint.getRawAuthority()),
             Map.entry("protocol", protocol), Map.entry("serviceName", serviceName),
             Map.entry("metricInterval", metricInterval.toString()), Map.entry("exportTimeout", exportTimeout.toString()),
+            Map.entry("histogramAggregation", histogramAggregation),
+            Map.entry("histogramAggregationSource", sources.get("histogramAggregation")),
             Map.entry("captureA2aPayloads", Boolean.toString(captureA2aPayloads)),
             Map.entry("endpointSource", sources.get("endpoint")), Map.entry("protocolSource", sources.get("protocol")),
             Map.entry("serviceNameSource", sources.get("serviceName")), Map.entry("metricIntervalSource", sources.get("metricInterval")),
