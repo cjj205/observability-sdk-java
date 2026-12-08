@@ -44,6 +44,7 @@ class RuntimeConfigurationTest {
             var sdk = ObservabilitySdk.start(config(receiver.endpoint()).build());
             try {
                 assertEquals(Map.of("enabled", true, "closed", false, "reconfiguring", false), sdk.runtimeStatus());
+                assertEquals("unknown", sdk.diagnosticSummary().get("sdkVersion"));
                 assertEquals(Map.of("a2at", "1.0.0", "agent", "1.0.0", "workflow", "1.0.0"), sdk.signalDefinitionVersions());
                 assertThrows(UnsupportedOperationException.class, () -> sdk.signalDefinitionVersions().put("agent", "wrong"));
                 sdk.setEnabled(false);

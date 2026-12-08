@@ -54,7 +54,9 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 
 ### `diagnosticSummary()`
 
-返回生效的导出地址 origin、协议、服务名、指标间隔、导出超时及配置来源（`builder`、`environment` 或 `default`）。结果不包含地址路径、请求头名称和值或 TLS 材料；主机名和服务名仍可能属于敏感信息。SDK 不会自动打印此快照。导出器正在切换时可能读到切换前或切换后的配置。
+返回 SDK 构件版本、生效的导出地址 origin、协议、服务名、指标间隔、导出超时及配置来源（`builder`、`environment` 或 `default`）。结果不包含地址路径、请求头名称和值或 TLS 材料；主机名和服务名仍可能属于敏感信息。SDK 不会自动打印此快照。导出器正在切换时可能读到切换前或切换后的配置。
+
+源码运行或部分 shaded 构建缺少 JAR 版本元数据时，版本显示为 `unknown`。
 
 ### `exportFailureCounts()`
 

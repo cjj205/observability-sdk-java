@@ -39,6 +39,9 @@ public final class ConsumerSmoke {
             "task.object", runId);
 
         try (var sdk = ObservabilitySdk.start(SdkConfig.builder().serviceName(serviceName).build())) {
+            String version = sdk.diagnosticSummary().get("sdkVersion");
+            if ("unknown".equals(version)) throw new IllegalStateException("SDK package version is unavailable");
+            System.out.println("SDK package version: " + version);
             var observe = sdk.observe();
             try (var span = observe.trace("SendMessage", SignalKind.CLIENT, attributes)) {
                 observe.log("message", LogSeverity.INFO, "Consumer smoke " + runId, attributes, span);

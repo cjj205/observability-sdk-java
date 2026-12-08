@@ -4,6 +4,8 @@
 
 ### Included
 
+- SDK package version in local configuration diagnostics when JAR metadata is available.
+
 - Compile-time signal and attribute names checked against the bundled runtime definitions.
 
 - Local lifecycle status and bundled signal definition version snapshots.

@@ -50,7 +50,9 @@ Use it before a short-lived process exits.
 
 ### `diagnosticSummary()`
 
-Returns the active export endpoint origin, protocol, service name, metric interval, export timeout, and their configuration sources (`builder`, `environment`, or `default`). Endpoint paths, header names and values, and TLS material are omitted; the host and service name are included and may be sensitive in your environment. The SDK does not log this snapshot automatically. A replacement in progress may return either configuration.
+Returns the SDK package version, active export endpoint origin, protocol, service name, metric interval, export timeout, and their configuration sources (`builder`, `environment`, or `default`). Endpoint paths, header names and values, and TLS material are omitted; the host and service name are included and may be sensitive in your environment. The SDK does not log this snapshot automatically. A replacement in progress may return either configuration.
+
+The version is `unknown` when JAR implementation metadata is unavailable, such as source execution or some shaded builds.
 
 ### `exportFailureCounts()`
 

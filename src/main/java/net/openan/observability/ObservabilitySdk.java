@@ -353,13 +353,16 @@ public final class ObservabilitySdk implements AutoCloseable {
 
     /**
      * Returns the active export configuration without headers, endpoint path, or TLS material.
-     * During an exporter replacement, the snapshot may describe either configuration.
+     * During an exporter replacement, the snapshot may describe either configuration. The SDK version is
+     * "unknown" when package metadata is absent, for example in an IDE or some shaded applications.
      *
      * @return immutable diagnostic snapshot
      */
     public Map<String, String> diagnosticSummary() {
         var summary = new java.util.HashMap<>(activeConfig.diagnosticSummary());
         var provider = providerConfig.diagnosticSummary();
+        String version = ObservabilitySdk.class.getPackage().getImplementationVersion();
+        summary.put("sdkVersion", version == null ? "unknown" : version);
         summary.put("serviceNameSource", provider.get("serviceNameSource"));
         summary.put("metricIntervalSource", provider.get("metricIntervalSource"));
         return Map.copyOf(summary);
