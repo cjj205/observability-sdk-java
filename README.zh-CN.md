@@ -36,7 +36,6 @@ Trace 和 Log 的批处理队列位于内存中。导出重试、`flush()` 或 C
 
 `sdk.exportFailureCounts()` 返回本地的不可变快照，分别统计 Trace、Metric 和 Log 的导出失败批次。计数跨 flush 和导出器更新保留，SDK 实例重建后归零；不包含队列丢弃、被拒绝输入和未到达导出器的失败，也不能证明后端已存储数据。
 
-SDK 使用指标管线导出 `openan.observability.rejected`，按固定的 `signal` 和 `reason` 分类统计被拒绝的输入，不包含调用方提供的名称或值。SDK 关闭期间的调用不计数；此指标不统计导出失败或队列丢弃。
 
 ## 版本和构建范围
 

@@ -53,7 +53,6 @@ public final class Observability {
     private final Map<String, DoubleHistogram> histograms = new HashMap<>();
     private final Map<String, LongCounter> counters = new HashMap<>();
     private final AtomicBoolean enabled;
-    private final LongCounter rejected;
     Observability(OpenTelemetry otel) {
         this(otel, new AtomicBoolean(true));
     }
@@ -62,7 +61,6 @@ public final class Observability {
         tracer = otel.getTracer("a2at.observability");
         logger = otel.getLogsBridge().get("a2at.observability");
         Meter meter = otel.getMeter("a2at.observability");
-        rejected = meter.counterBuilder("openan.observability.rejected").setDescription("Rejected observation inputs").build();
         Definitions.METRICS.forEach((name, metric) -> registerMetric(meter, metric.name(), metric));
     }
     private void registerMetric(Meter meter, String name, Definitions.Metric metric) {
@@ -103,7 +101,7 @@ public final class Observability {
             SpanBuilder builder = tracer.spanBuilder(name).setSpanKind(SpanKind.valueOf(kind.name())).setAllAttributes(attrs);
             builder.setParent(context);
             Span span = builder.startSpan();
-            return new ObservationSpan(span, context, definition, rejected);
+            return new ObservationSpan(span, context, definition);
         } catch (RuntimeException e) {
             reject("trace", e);
             return ObservationSpan.noop();
@@ -202,7 +200,6 @@ public final class Observability {
     }
     private void reject(String signal, RuntimeException error) {
         String reason = ValidationFailure.reason(error);
-        rejected.add(1, Attributes.builder().put("signal", signal).put("reason", reason).build());
         DIAGNOSTICS.warning("Observation " + signal + " rejected reason=" + reason);
         ValidationFailure.debug(DIAGNOSTICS, error);
     }

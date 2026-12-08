@@ -165,7 +165,7 @@ class A2ACoverageTest {
             observe.metric(operation, 100, Map.of("operation.name", "SendMessage", "task_id", "wrong"));
             observe.metric("gen_ai.agent.a2at." + operation, 100, Map.of("operation.name", "SendMessage"));
 
-            var metrics = reader.collectAllMetrics().stream().filter(item -> !item.getName().equals("openan.observability.rejected")).toList();
+            var metrics = reader.collectAllMetrics();
             assertEquals(2, metrics.size());
             for (var metric : metrics) {
                 boolean stream = metric.getName().equals(streaming);

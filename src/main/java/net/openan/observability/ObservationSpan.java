@@ -26,7 +26,6 @@ import net.openan.observability.internal.ValidationFailure;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.common.Attributes;
-import io.opentelemetry.api.metrics.LongCounter;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
 import java.util.Map;
@@ -44,17 +43,15 @@ public final class ObservationSpan implements AutoCloseable {
     private final Span span;
     private final Context context;
     private final Definitions.Signal definition;
-    private final LongCounter rejected;
     private final AtomicBoolean ended = new AtomicBoolean();
-    ObservationSpan(Span span, Context parent, Definitions.Signal definition, LongCounter rejected) { this.span = span; this.context = parent.with(span); this.definition = definition; this.rejected = rejected; }
-    static ObservationSpan noop() { return new ObservationSpan(Span.getInvalid(), Context.root(), null, null); }
+    ObservationSpan(Span span, Context parent, Definitions.Signal definition) { this.span = span; this.context = parent.with(span); this.definition = definition; }
+    static ObservationSpan noop() { return new ObservationSpan(Span.getInvalid(), Context.root(), null); }
     /** Adds configured attributes to this span. Invalid attributes are discarded. */
     public void attributes(Map<String, ?> attrs) {
         if (definition == null) return;
         try { span.setAllAttributes(AttributesConverter.convertSignal(attrs, 'S', definition, false)); }
         catch (RuntimeException ex) {
             String reason = ValidationFailure.reason(ex);
-            rejected.add(1, Attributes.builder().put("signal", "span_attributes").put("reason", reason).build());
             DIAGNOSTICS.warning("Observation span attributes rejected reason=" + reason);
             ValidationFailure.debug(DIAGNOSTICS, ex);
         }

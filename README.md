@@ -26,7 +26,6 @@ Application code ──> Observability SDK ──> OpenTelemetry SDK ──OTLP�
 
 `sdk.exportFailureCounts()` returns a local immutable snapshot of failed export batches for trace, metric, and log. Counts persist across flushes and exporter updates and reset with the SDK instance. They exclude queue drops, rejected inputs, and failures before exporter invocation; they do not prove backend storage.
 
-The `openan.observability.rejected` counter reports rejected inputs by fixed `signal` and `reason` categories without caller-provided names or values. It uses the configured metrics pipeline and does not count disabled calls, exporter failures, or queue drops.
 
 ## Supported signals
 
