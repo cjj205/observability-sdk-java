@@ -132,14 +132,14 @@ public final class Observability {
             if (definition.integer() && !(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
             Attributes attrs = AttributesConverter.convert(attributes, 'M', definition.dimensions());
             if (a2a) {
-                if (attrs.get(AttributeKey.stringKey(Definitions.A2A_PREFIX + "operation.name")) == null) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE);
+                if (attrs.get(AttributeKey.stringKey(Definitions.A2A_PREFIX + "operation.name")) == null) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE, "operation.name");
                 attrs = attrs.toBuilder().put("gen_ai.system", "a2a").build();
             } else {
                 for (String required : definition.requiredDimensions()) {
                     Object requiredValue = attrs.asMap().entrySet().stream()
                         .filter(entry -> entry.getKey().getKey().equals(Definitions.attributeName(required)))
                         .map(Map.Entry::getValue).findFirst().orElse(null);
-                    if (requiredValue == null || requiredValue instanceof String text && text.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE);
+                    if (requiredValue == null || requiredValue instanceof String text && text.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE, required);
                 }
             }
             String instrumentName = definition.name();
@@ -204,6 +204,7 @@ public final class Observability {
         String reason = ValidationFailure.reason(error);
         rejected.add(1, Attributes.builder().put("signal", signal).put("reason", reason).build());
         DIAGNOSTICS.warning("Observation " + signal + " rejected reason=" + reason);
+        ValidationFailure.debug(DIAGNOSTICS, error);
     }
 
 }

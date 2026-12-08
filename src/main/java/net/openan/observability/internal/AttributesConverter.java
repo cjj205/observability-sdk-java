@@ -65,33 +65,33 @@ public final class AttributesConverter {
                 ? rawKey.substring(Definitions.A2A_PREFIX.length()) : Definitions.shortName(rawKey);
             Definitions.Attribute definition = Definitions.attribute(key);
             if (definition == null || (!rawKey.equals(key) && !rawKey.equals(definition.name()))
-                || !seen.add(key) || definition.signals().indexOf(signal) < 0 || (dimensions != null && !dimensions.contains(key))) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ATTRIBUTE);
+                || !seen.add(key) || definition.signals().indexOf(signal) < 0 || (dimensions != null && !dimensions.contains(key))) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ATTRIBUTE, definition == null ? null : key);
             Object value = item.getValue();
             if (definition.type() == Definitions.AttributeType.INTEGER) {
-                if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE);
+                if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE, key);
                 long number = ((Number) value).longValue();
-                if (key.equals("parts.number") && number < 0) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
+                if (key.equals("parts.number") && number < 0) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE, key);
                 output.put(definition.name(), number);
             } else if (definition.type() == Definitions.AttributeType.BOOLEAN) {
-                if (!(value instanceof Boolean)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE);
+                if (!(value instanceof Boolean)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE, key);
                 output.put(definition.name(), (Boolean) value);
             } else if (definition.type() == Definitions.AttributeType.STRING_ARRAY) {
-                if (!(value instanceof java.util.List<?> values) || values.isEmpty()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
+                if (!(value instanceof java.util.List<?> values) || values.isEmpty()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE, key);
                 java.util.List<String> cleaned = new java.util.ArrayList<>();
                 for (Object valueItem : values) {
-                    if (!(valueItem instanceof String text) || text.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
+                    if (!(valueItem instanceof String text) || text.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE, key);
                     cleaned.add(clean(text));
                 }
                 output.put(io.opentelemetry.api.common.AttributeKey.stringArrayKey(definition.name()), cleaned);
             } else {
-                if (!(value instanceof String)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE);
+                if (!(value instanceof String)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_TYPE, key);
                 String s = (String) value;
                 if (!definition.values().isEmpty()) {
                     s = s.toLowerCase(Locale.ROOT);
-                    if (!definition.values().contains(s)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
+                    if (!definition.values().contains(s)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE, key);
                 }
-                if (key.equals("gen_ai.system") && !s.equals("a2a")) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
-                if (key.equals("operation.name") && s.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE);
+                if (key.equals("gen_ai.system") && !s.equals("a2a")) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE, key);
+                if (key.equals("operation.name") && s.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.INVALID_VALUE, key);
                 output.put(definition.name(), key.equals("request") || key.equals("response") ? cleanPayload(s) : clean(s));
             }
         }
@@ -150,7 +150,7 @@ public final class AttributesConverter {
         if (requireFields) {
             for (String key : definition.required()) {
                 if (attributes.asMap().keySet().stream().noneMatch(attribute -> attribute.getKey().equals(Definitions.attributeName(key))))
-                    throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE);
+                    throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE, key);
             }
         }
         String extension = attributes.get(io.opentelemetry.api.common.AttributeKey.stringKey(Definitions.PREFIX + "extension.name"));

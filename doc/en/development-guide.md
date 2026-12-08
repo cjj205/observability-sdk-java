@@ -183,6 +183,8 @@ Use `observe.log` for a structured signal name defined by the YAML allowlist. Us
 OpenTelemetry LogRecord; its optional event name is written to the standard EventName field, not to an `event.name`
 attribute.
 
+When debugging a rejected signal, set both the `net.openan.observability.Observability` and `net.openan.observability.ObservationSpan` JUL logger levels and their handlers to `FINE`. The SDK logs the caller class and line plus a schema-known attribute when available; unknown names, values and log bodies are omitted. Integrations may appear as the caller. Disable `FINE` after diagnosis; class names and locations can reveal application structure.
+
 ## 4. Cross-process trace context and errors
 
 Use `TraceContextPropagation.inject` at the caller to write the current W3C `traceparent`, and `extractToCurrent` at the receiver before creating its server span.

@@ -51,6 +51,32 @@ class ObservabilityTest {
     final Observability observe = new Observability(sdk);
     @AfterEach void close() { sdk.close(); }
 
+    @Test void debugDiagnosticsShowOnlyKnownAttributeAndCaller() {
+        var logger = java.util.logging.Logger.getLogger(Observability.class.getName());
+        var oldLevel = logger.getLevel();
+        var messages = new java.util.ArrayList<String>();
+        var handler = new java.util.logging.Handler() {
+            @Override public void publish(java.util.logging.LogRecord record) { messages.add(record.getMessage()); }
+            @Override public void flush() { }
+            @Override public void close() { }
+        };
+        handler.setLevel(java.util.logging.Level.FINE);
+        logger.addHandler(handler);
+        logger.setLevel(java.util.logging.Level.FINE);
+        try {
+            observe.metric("task.count", 1, Map.of("task.type", 12));
+            observe.metric("task.count", 1, Map.of("private-field", "private-value"));
+            String text = String.join(" ", messages);
+            assertTrue(text.contains("attribute=task.type"));
+            assertTrue(text.contains("caller=" + ObservabilityTest.class.getName()));
+            assertFalse(text.contains("private-field"));
+            assertFalse(text.contains("private-value"));
+        } finally {
+            logger.removeHandler(handler);
+            logger.setLevel(oldLevel);
+        }
+    }
+
     @Test void rejectedInputsProduceBoundedDiagnosticCounts() {
         observe.trace("unknown", SignalKind.INTERNAL, Map.of()).close();
         observe.metric("unknown", 1, Map.of());

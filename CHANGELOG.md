@@ -4,7 +4,7 @@
 
 ### Included
 
-- Local export failure counts by signal, a bounded rejection counter, and a configuration diagnostic summary.
+- Local export failure counts by signal, a bounded rejection counter, a configuration diagnostic summary, and opt-in validation debug details.
 
 - A2A/A2A-T, Workflow, and Agent Trace, Metric, and Log APIs.
 - Versioned signal definitions in `a2at.yaml`, `workflow.yaml`, and `agent.yaml`.

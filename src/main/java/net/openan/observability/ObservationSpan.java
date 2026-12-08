@@ -56,6 +56,7 @@ public final class ObservationSpan implements AutoCloseable {
             String reason = ValidationFailure.reason(ex);
             rejected.add(1, Attributes.builder().put("signal", "span_attributes").put("reason", reason).build());
             DIAGNOSTICS.warning("Observation span attributes rejected reason=" + reason);
+            ValidationFailure.debug(DIAGNOSTICS, ex);
         }
     }
     /** Marks this span as successful. */
