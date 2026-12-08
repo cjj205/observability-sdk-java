@@ -81,6 +81,7 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 | `trustedCertificate(Path)` | `OTEL_EXPORTER_OTLP_CERTIFICATE` | 系统信任库 | PEM 或 DER 格式的 X.509 CA；只可配合 `https` |
 | `clientCertificate(Path)` + `clientPrivateKey(Path)` | — | 无 | mTLS 客户端证书与配对 PEM 私钥；只可配合 `https` |
 | `exportTimeout(Duration)` | `OTEL_EXPORTER_OTLP_TIMEOUT` | 10 秒 | 单个 OTLP 批次导出超时；零表示不设导出时限 |
+| `captureA2aPayloads(boolean)` | — | `true` | 为 `false` 时省略 A2A request/response Span 属性并替换结构化消息日志正文；不保护其他内容 |
 | `enabled(boolean)` | — | `true` | 初始运行时采集状态 |
 | `spanBatch(BatchConfig)` | — | 2048 / 512 / 5s / 30s | Trace 队列、批大小、延迟和处理器超时 |
 | `logBatch(BatchConfig)` | — | 2048 / 512 / 1s / 30s | Log 队列、批大小、延迟和处理器超时 |

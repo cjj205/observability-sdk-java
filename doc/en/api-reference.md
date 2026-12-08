@@ -77,6 +77,7 @@ Create a builder through `SdkConfig.builder()`. Explicit builder values take pre
 | `trustedCertificate(Path)` | `OTEL_EXPORTER_OTLP_CERTIFICATE` | system trust store | PEM or DER X.509 CA; requires `https` |
 | `clientCertificate(Path)` + `clientPrivateKey(Path)` | — | none | mutual-TLS client certificate and its PEM private key; requires `https` |
 | `exportTimeout(Duration)` | `OTEL_EXPORTER_OTLP_TIMEOUT` | 10 seconds | Timeout for one OTLP export batch; zero means no exporter deadline |
+| `captureA2aPayloads(boolean)` | — | `true` | `false` omits A2A request/response span attributes and replaces structured message-log bodies; does not protect other content |
 | `enabled(boolean)` | — | `true` | Initial runtime recording state |
 | `spanBatch(BatchConfig)` | — | 2048 / 512 / 5s / 30s | Trace queue size, batch size, delay, and processor timeout |
 | `logBatch(BatchConfig)` | — | 2048 / 512 / 1s / 30s | Log queue size, batch size, delay, and processor timeout |

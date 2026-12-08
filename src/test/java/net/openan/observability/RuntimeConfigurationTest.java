@@ -109,6 +109,48 @@ class RuntimeConfigurationTest {
     }
 
     @Test
+    void payloadPolicyIsAppliedToActualOtlpExports() throws Exception {
+        var bodies = new ConcurrentLinkedQueue<String>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/", exchange -> {
+            bodies.add(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1));
+            exchange.getResponseHeaders().set("Content-Type", "application/x-protobuf");
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try (var sdk = ObservabilitySdk.start(config("http://localhost:" + server.getAddress().getPort())
+                .captureA2aPayloads(false).build())) {
+            assertEquals("false", sdk.diagnosticSummary().get("captureA2aPayloads"));
+            var attrs = Map.of("extension.name", "task-t", "task.type", "policy-test", "request", "request-secret");
+            try (var span = sdk.observe().trace("SendMessage", SignalKind.CLIENT, attrs)) {
+                span.attributes(Map.of("response", "response-secret"));
+                sdk.observe().log("message", LogSeverity.INFO, "message-secret",
+                    Map.of("extension.name", "task-t", "task.type", "policy-test"), span);
+            }
+            assertTrue(sdk.flush(5, TimeUnit.SECONDS));
+            String exported = String.join("", bodies);
+            assertTrue(exported.contains("policy-test"));
+            assertTrue(exported.contains("[REDACTED]"));
+            assertFalse(exported.contains("request-secret"));
+            assertFalse(exported.contains("response-secret"));
+            assertFalse(exported.contains("message-secret"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void payloadPolicyCannotChangeThroughExporterReplacement() throws Exception {
+        try (Receiver receiver = Receiver.start(); var sdk = ObservabilitySdk.start(config(receiver.endpoint())
+                .captureA2aPayloads(false).build())) {
+            var update = sdk.updateExporters(config(receiver.endpoint()).captureA2aPayloads(true).build());
+            update.join(5, TimeUnit.SECONDS);
+            assertFalse(update.isSuccess());
+        }
+    }
+
+    @Test
     void rejectsIncompleteMutualTlsAndInvalidBatchSettings() {
         assertThrows(IllegalArgumentException.class, () -> SdkConfig.builder()
             .endpoint("https://localhost:4318").clientCertificate(tempDir.resolve("client.pem")).build());

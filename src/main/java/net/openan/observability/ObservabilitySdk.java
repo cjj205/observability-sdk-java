@@ -85,7 +85,7 @@ public final class ObservabilitySdk implements AutoCloseable {
         SdkConfig providerConfig) {
         this.otel = otel;
         this.enabled = new AtomicBoolean(enabled);
-        this.observe = new Observability(otel, this.enabled);
+        this.observe = new Observability(otel, this.enabled, providerConfig.captureA2aPayloads);
         this.exportFailures = exportFailures;
         this.spanExporter = spanExporter;
         this.metricExporter = metricExporter;
@@ -264,7 +264,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     /**
      * Replaces the OTLP exporters used by existing trace, metric, and log pipelines.
      *
-     * <p>The resource identity, metric interval, and batch processor settings cannot change on a running
+     * <p>The resource identity, payload policy, metric interval, and batch processor settings cannot change on a running
      * provider. Build a new SDK instance when those settings need to change. The method first builds all
      * replacement exporters and flushes the current providers. If either step fails, the active exporters
      * remain in use.
@@ -310,7 +310,8 @@ public final class ObservabilitySdk implements AutoCloseable {
     }
 
     private boolean sameProviderSettings(SdkConfig config) {
-        return config.serviceName.equals(providerConfig.serviceName)
+        return config.captureA2aPayloads == providerConfig.captureA2aPayloads
+            && config.serviceName.equals(providerConfig.serviceName)
             && config.metricInterval.equals(providerConfig.metricInterval)
             && sameBatch(config.spanBatch, providerConfig.spanBatch)
             && sameBatch(config.logBatch, providerConfig.logBatch);

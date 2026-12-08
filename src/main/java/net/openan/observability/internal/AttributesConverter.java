@@ -97,6 +97,12 @@ public final class AttributesConverter {
         }
         return output.build();
     }
+    /** Omits only the A2A request/response attributes after validating the complete input. */
+    public static Attributes removeA2aPayloads(Attributes attributes, boolean capture) {
+        if (capture) return attributes;
+        return attributes.toBuilder().remove(io.opentelemetry.api.common.AttributeKey.stringKey(Definitions.A2A_PREFIX + "request"))
+            .remove(io.opentelemetry.api.common.AttributeKey.stringKey(Definitions.A2A_PREFIX + "response")).build();
+    }
     public static Attributes convertGeneralLog(Map<String, ?> input) {
         if (input == null) return Attributes.empty();
         AttributesBuilder output = Attributes.builder();

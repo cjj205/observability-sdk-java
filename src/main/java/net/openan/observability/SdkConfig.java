@@ -49,6 +49,7 @@ public final class SdkConfig {
     final byte[] clientCertificate;
     final byte[] clientPrivateKey;
     final boolean enabled;
+    final boolean captureA2aPayloads;
     final BatchConfig spanBatch;
     final BatchConfig logBatch;
     private final Map<String, String> sources;
@@ -138,6 +139,7 @@ public final class SdkConfig {
             clientPrivateKey = readPrivateKey(clientPrivateKeyPath);
         }
         enabled = builder.enabled;
+        captureA2aPayloads = builder.captureA2aPayloads;
         spanBatch = builder.spanBatch;
         logBatch = builder.logBatch;
         sources = Map.of(
@@ -163,6 +165,7 @@ public final class SdkConfig {
         return Map.ofEntries(Map.entry("endpointOrigin", endpoint.getScheme() + "://" + endpoint.getRawAuthority()),
             Map.entry("protocol", protocol), Map.entry("serviceName", serviceName),
             Map.entry("metricInterval", metricInterval.toString()), Map.entry("exportTimeout", exportTimeout.toString()),
+            Map.entry("captureA2aPayloads", Boolean.toString(captureA2aPayloads)),
             Map.entry("endpointSource", sources.get("endpoint")), Map.entry("protocolSource", sources.get("protocol")),
             Map.entry("serviceNameSource", sources.get("serviceName")), Map.entry("metricIntervalSource", sources.get("metricInterval")),
             Map.entry("exportTimeoutSource", sources.get("exportTimeout")), Map.entry("headersSource", sources.get("headers")));
@@ -284,6 +287,7 @@ public final class SdkConfig {
         private Path clientCertificate;
         private Path clientPrivateKey;
         private boolean enabled = true;
+        private boolean captureA2aPayloads = true;
         private BatchConfig spanBatch = BatchConfig.builder().build();
         private BatchConfig logBatch = BatchConfig.builder().scheduleDelay(Duration.ofSeconds(1)).build();
 
@@ -366,6 +370,13 @@ public final class SdkConfig {
 
         /** Controls whether recording starts enabled. The setting can later be changed on the SDK instance. */
         public Builder enabled(boolean value) { enabled = value; return this; }
+
+        /**
+         * Controls A2A request/response attributes and structured message log bodies. Defaults to true for
+         * compatibility. False omits request/response attributes and replaces message bodies with [REDACTED].
+         * Other attributes, logs and exception messages are not affected.
+         */
+        public Builder captureA2aPayloads(boolean value) { captureA2aPayloads = value; return this; }
 
         /** Sets trace batch queue, batch-size, schedule-delay, and processor-timeout settings. */
         public Builder spanBatch(BatchConfig value) {

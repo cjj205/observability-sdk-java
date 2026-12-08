@@ -196,6 +196,8 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 短属性名和带 `gen_ai.agent.a2at.` 前缀的属性名都可传入，SDK 导出时使用 YAML 中的 OTel 名称。同一属性同时使用短名和全名时，该条信号会被拒绝。非法 Trace、Metric 或 Log 不会发送到 Collector，并会输出不带输入值的诊断日志。
 
+`SdkConfig.builder().captureA2aPayloads(false)` 会在校验原始输入后省略 A2A Span 的 `request`、`response` 属性，并将结构化 `message` 日志正文替换为 `[REDACTED]`。为兼容现有使用，默认值为 `true`。该设置不处理其他属性、通用日志、异常消息或其他 SDK 产生的数据。请在启动前配置；更改时需新建 SDK 实例。
+
 ## OTLP 配置
 
 | Builder 方法 | 环境变量 | 默认值 |

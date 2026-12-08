@@ -53,11 +53,13 @@ public final class Observability {
     private final Map<String, DoubleHistogram> histograms = new HashMap<>();
     private final Map<String, LongCounter> counters = new HashMap<>();
     private final AtomicBoolean enabled;
+    private final boolean captureA2aPayloads;
     Observability(OpenTelemetry otel) {
-        this(otel, new AtomicBoolean(true));
+        this(otel, new AtomicBoolean(true), true);
     }
-    Observability(OpenTelemetry otel, AtomicBoolean enabled) {
+    Observability(OpenTelemetry otel, AtomicBoolean enabled, boolean captureA2aPayloads) {
         this.enabled = enabled;
+        this.captureA2aPayloads = captureA2aPayloads;
         tracer = otel.getTracer("a2at.observability");
         logger = otel.getLogsBridge().get("a2at.observability");
         Meter meter = otel.getMeter("a2at.observability");
@@ -97,11 +99,12 @@ public final class Observability {
                 definition = Definitions.namedTrace(name);
                 if (definition == null) throw new ValidationFailure(ValidationFailure.Reason.UNKNOWN_SIGNAL);
             }
-            Attributes attrs = AttributesConverter.convertSignal(attributes, 'S', definition, true);
+            Attributes attrs = AttributesConverter.removeA2aPayloads(
+                AttributesConverter.convertSignal(attributes, 'S', definition, true), captureA2aPayloads);
             SpanBuilder builder = tracer.spanBuilder(name).setSpanKind(SpanKind.valueOf(kind.name())).setAllAttributes(attrs);
             builder.setParent(context);
             Span span = builder.startSpan();
-            return new ObservationSpan(span, context, definition);
+            return new ObservationSpan(span, context, definition, captureA2aPayloads);
         } catch (RuntimeException e) {
             reject("trace", e);
             return ObservationSpan.noop();
@@ -192,9 +195,10 @@ public final class Observability {
             Definitions.Signal definition = Definitions.MESSAGE_LOG.equals(name)
                 ? AttributesConverter.selectSignal(attributes, Definitions.LOGS) : Definitions.namedLog(name);
             if (definition == null) throw new ValidationFailure(ValidationFailure.Reason.UNKNOWN_SIGNAL);
-            Attributes attrs = AttributesConverter.convertSignal(attributes, 'L', definition, true);
+            Attributes attrs = AttributesConverter.removeA2aPayloads(
+                AttributesConverter.convertSignal(attributes, 'L', definition, true), captureA2aPayloads);
             logger.logRecordBuilder().setEventName(name).setSeverity(Severity.valueOf(severity.name()))
-                .setBody(Definitions.MESSAGE_LOG.equals(name) ? AttributesConverter.cleanPayload(body) : AttributesConverter.clean(body))
+                .setBody(Definitions.MESSAGE_LOG.equals(name) ? (captureA2aPayloads ? AttributesConverter.cleanPayload(body) : "[REDACTED]") : AttributesConverter.clean(body))
                 .setAllAttributes(attrs).setContext(context).emit();
         } catch (RuntimeException e) { reject("log", e); }
     }

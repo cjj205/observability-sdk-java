@@ -87,6 +87,27 @@ class ObservabilityTest {
         assertTrue(metrics.collectAllMetrics().isEmpty());
     }
 
+    @Test void payloadPolicyOmitsA2aContentsWithoutChangingValidationOrOtherLogs() {
+        var restricted = new Observability(sdk, new java.util.concurrent.atomic.AtomicBoolean(true), false);
+        var attributes = Map.<String, Object>of("extension.name", "task-t", "task.type", "test",
+            "request", "request-secret", "operation.name", "SendMessage");
+        try (var span = restricted.trace("SendMessage", SignalKind.CLIENT, attributes)) {
+            span.attributes(Map.of("response", "response-secret"));
+            restricted.log("message", LogSeverity.INFO, "message-secret",
+                Map.of("extension.name", "task-t", "task.type", "test"), span);
+            restricted.logRecord(LogSeverity.INFO, "general-body", Map.of());
+        }
+        var span = spans.getFinishedSpanItems().get(0);
+        assertNull(span.getAttributes().get(AttributeKey.stringKey(Definitions.A2A_PREFIX + "request")));
+        assertNull(span.getAttributes().get(AttributeKey.stringKey(Definitions.A2A_PREFIX + "response")));
+        assertEquals("test", span.getAttributes().get(AttributeKey.stringKey(Definitions.PREFIX + "task.type")));
+        assertEquals("[REDACTED]", logs.getFinishedLogRecordItems().get(0).getBody().asString());
+        assertEquals("general-body", logs.getFinishedLogRecordItems().get(1).getBody().asString());
+        try (var rejected = restricted.trace("SendMessage", SignalKind.CLIENT,
+                Map.of("extension.name", "task-t", "task.type", "test", "request", 123))) { }
+        assertEquals(1, spans.getFinishedSpanItems().size());
+    }
+
     @Test void taskSignalsAreConvertedAndLinked() {
         Map<String, String> attrs = Map.of("extension.name", "TASK-T", "task.type", "diagnosis", "task.object", "demo");
         ObservationSpan span = observe.trace("SendMessage", SignalKind.CLIENT, attrs);

@@ -4,6 +4,8 @@
 
 ### Included
 
+- Optional A2A payload suppression for request/response span attributes and structured message log bodies.
+
 - Optional Log4j2 general-log bridge for ordinary MDC, while preserving the existing structured bridge.
 
 - Local export failure counts by signal, a configuration diagnostic summary, and opt-in validation debug details.

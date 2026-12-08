@@ -200,6 +200,8 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 Short attribute names and `gen_ai.agent.a2at.`-prefixed attribute names are both accepted; the SDK exports the OpenTelemetry name declared in YAML. A signal is rejected if the same attribute is supplied in both forms. Rejected traces, metrics, and logs are not sent to the Collector, and diagnostics do not include input values.
 
+`SdkConfig.builder().captureA2aPayloads(false)` omits the A2A `request` and `response` span attributes and replaces structured `message` log bodies with `[REDACTED]`, after validating the original input. It defaults to `true` for compatibility. The setting does not filter other attributes, general logs, exception messages, or telemetry sent through other SDKs. Set it before startup; changing it requires a new SDK instance.
+
 ## OTLP configuration
 
 | Builder method | Environment variable | Default |
