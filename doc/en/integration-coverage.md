@@ -16,6 +16,21 @@ This describes the current source and optional modules, not features guaranteed 
 
 See [A2A](../../observability-sdk-a2a-java/README.md), [LLM](../../observability-sdk-a2at-llm/README.md) and [Log4j2](../../observability-sdk-log4j2/README.md) for exact APIs and stream boundaries. General logs use general-log rules rather than the structured business-signal allowlist.
 
+## Complaint demo validation (2026-12-08)
+
+An isolated copy of `observability-center` commit `83563e4` used the core, A2A and LLM adapters built as `0.1.0-userstudy-SNAPSHOT` from SDK branch commit `5efe818`. Workflow Engine came from the local `0.1.0-collection-SNAPSHOT` JAR (SHA-256 `7fc6e3a3d4f16b83ba9960c88cb190b1df12fc761bbd71ddad2a30a63a33de3c`; its source commit was not established). A2A Java was `1.2.0.Final`; Collector `0.139.0` used only a debug exporter.
+
+The demo source has one client transport wrapping location, one server RequestHandler wrapping location and one LLMClient wrapping location. The server also wraps two executors and supplies business attributes, response and client stream completion hooks. Four roles reuse these source locations. These are static location counts, not changed-line counts, person-hours or a cost guarantee for another application.
+
+| Scenario | Business verification | Collector trace verification |
+|---|---|---|
+| Success | Four roles, six history steps, report `otelFlush=true` | 66 spans, 9 A2A CLIENT/SERVER pairs, 4 stream events and 1 end on each side, webhook log associated with the push span |
+| Authorization denied | Four roles, five history steps, report `otelFlush=true` | 46 spans including 6 errors, 7 A2A CLIENT/SERVER pairs, 2 stream events and 1 end per side, webhook association passed |
+
+Role logs for these two runs did not match SDK rejection or exporter failure messages. Collector debug output contained workflow duration/count, A2A duration and input/output token metrics; tokens came from the demo's static simulated LLM. The demo's `verify_collector_a2a_trace.py` checked trace structure and `verify-multiprocess.ps1` checked business results. Raw reports and debug logs remain in the execution machine's temporary directory, not the source repository.
+
+The test used real local A2A HTTP and four JVMs, but simulated agents, network data and LLM. It does not verify real LLM usage, durable backend storage, production load, task recovery after restart or compatibility with other versions. Person-hours for adoption in a clean business application were not measured; runtime duration is not adoption time.
+
 ## Measure integration cost in a real application
 
 1. Record application and dependency versions, object construction/injection sites, changed files and lines, and configuration entries.
