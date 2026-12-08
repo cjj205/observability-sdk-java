@@ -42,6 +42,21 @@ The runtime loads the definitions under `src/main/resources/observability/zh/`; 
 
 Use `observe.log` for allowlisted structured logs. `observe.logRecord` emits a general OpenTelemetry LogRecord; its optional event name is stored in the standard EventName field and is not duplicated as an `event.name` attribute.
 
+## Versions and build scope
+
+The following source POM combination is the baseline for building this repository; it is not a compatibility guarantee for other versions.
+
+| Module | Source version | Direct dependency / build requirement |
+|---|---|---|
+| Core SDK | `0.1.0-SNAPSHOT` | JDK 17+, OpenTelemetry 1.68.0 |
+| A2A Java adapter | `0.1.0-SNAPSHOT` | matching core, A2A Java `1.2.0.Final` |
+| A2A-T LLM adapter | `0.1.0-SNAPSHOT` | matching core, A2A-T LLM `1.1.1` |
+| Log4j2 adapter | `0.1.0-SNAPSHOT` | matching core; application provides Log4j2 Core, source POM uses `2.25.3` |
+
+On 2026-12-08, Maven Central metadata for `net.openan:observability-sdk` listed `0.0.1-rc.1`, while metadata for the three adapter coordinates returned 404. Publication status can change; check the repository before consuming an artifact. Source on `main` is not evidence that a feature is in a published release.
+
+The root Maven build includes only the core SDK. For source development, run `mvn -B -ntp install` at the root, then `mvn -B -ntp clean verify` or `install` in each required adapter directory. A successful adapter or consumer build proves compilation and its tests, not behavior with a real Collector, application framework, or storage backend.
+
 ## Quick start
 
 JDK 17+, Maven, and a reachable OpenTelemetry Collector are required.

@@ -38,6 +38,21 @@ Trace 和 Log 的批处理队列位于内存中。导出重试、`flush()` 或 C
 
 SDK 使用指标管线导出 `openan.observability.rejected`，按固定的 `signal` 和 `reason` 分类统计被拒绝的输入，不包含调用方提供的名称或值。SDK 关闭期间的调用不计数；此指标不统计导出失败或队列丢弃。
 
+## 版本和构建范围
+
+以下是本仓库源码 POM 的依赖组合，用于从源码构建；它们不是对所有版本组合的兼容性承诺。
+
+| 模块 | 源码版本 | 直接依赖 / 构建条件 |
+|---|---|---|
+| 核心 SDK | `0.1.0-SNAPSHOT` | JDK 17+、OpenTelemetry 1.68.0 |
+| A2A Java 适配器 | `0.1.0-SNAPSHOT` | 同版本核心、A2A Java `1.2.0.Final` |
+| A2A-T LLM 适配器 | `0.1.0-SNAPSHOT` | 同版本核心、A2A-T LLM `1.1.1` |
+| Log4j2 适配器 | `0.1.0-SNAPSHOT` | 同版本核心；应用提供 Log4j2 Core，源码 POM 使用 `2.25.3` |
+
+截至 2026-12-08，Maven Central 的 `net.openan:observability-sdk` 元数据列出 `0.0.1-rc.1`；以上三个适配器坐标的元数据返回 404。发布状态可能变化，请在消费前核对仓库；不能假设 `main` 的功能已进入已发布包。
+
+根目录的 Maven 构建只包含核心 SDK。使用源码时先执行 `mvn -B -ntp install`，再分别在所需适配器目录执行 `mvn -B -ntp clean verify` 或 `install`。适配器和消费方工程的构建成功只证明依赖可编译和其测试通过；实际 Collector、框架运行及下游存储仍需分别验证。
+
 ## 快速开始
 
 需要 JDK 17+、Maven 和可用的 OpenTelemetry Collector。

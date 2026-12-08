@@ -14,7 +14,7 @@ For every matching event, the bridge:
 4. uses the formatted Log4j2 message as the log body;
 5. removes `traceId` and `spanId` from MDC attributes. `create` uses valid MDC IDs first; `createGeneral` prefers a valid current OpenTelemetry context.
 
-The bridge does not export events without the Marker. It does not alter normal Log4j2 appenders, redact exception content, or infer SDK attributes. `create` applies structured signal definitions to MDC, so unrelated MDC keys can cause the entire log to be rejected. `createGeneral` uses general-log rules for ordinary MDC fields.
+The bridge does not export events without the Marker. It does not alter normal Log4j2 appenders or infer SDK attributes. `create` applies structured signal definitions to MDC, so unrelated MDC keys can cause the entire log to be rejected. `createGeneral` uses general-log rules for ordinary MDC fields.
 
 ## Prerequisites
 
@@ -175,7 +175,7 @@ ThreadContext.put("spanId", "b7ad6b7169203331");
 
 ## Exceptions and sensitive data
 
-The bridge exports only `event.getMessage().getFormattedMessage()` as the body. It does not serialize `Throwable` stack traces. If stack traces, request payloads, account identifiers, or other sensitive data are added to the message or MDC, the application is responsible for masking or excluding them before logging.
+The bridge exports `event.getMessage().getFormattedMessage()` as the body. `createGeneral` also passes the exception to the SDK, which emits its type and cleaned message; neither mode serializes the stack trace. If stack traces, request payloads, account identifiers, or other sensitive data are added to the message or MDC, the application is responsible for masking or excluding them before logging.
 
 ## Shutdown and troubleshooting
 
