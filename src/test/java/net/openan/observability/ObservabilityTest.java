@@ -51,6 +51,24 @@ class ObservabilityTest {
     final Observability observe = new Observability(sdk);
     @AfterEach void close() { sdk.close(); }
 
+    @Test void rejectedInputsProduceBoundedDiagnosticCounts() {
+        observe.trace("unknown", SignalKind.INTERNAL, Map.of()).close();
+        observe.metric("unknown", 1, Map.of());
+        observe.log("unknown", LogSeverity.INFO, "secret", Map.of());
+        try (var span = observe.trace("SendMessage", SignalKind.CLIENT, Map.of())) {
+            span.attributes(Map.of("not.allowed", "secret"));
+        }
+        var points = metrics.collectAllMetrics().stream()
+            .filter(item -> item.getName().equals("openan.observability.rejected"))
+            .findFirst().orElseThrow().getLongSumData().getPoints();
+        assertEquals(4, points.size());
+        assertEquals(Set.of("trace", "metric", "log", "span_attributes"), points.stream()
+            .map(point -> point.getAttributes().get(AttributeKey.stringKey("signal")))
+            .collect(java.util.stream.Collectors.toSet()));
+        assertTrue(points.stream().allMatch(point -> point.getValue() == 1));
+        assertTrue(points.stream().allMatch(point -> point.getAttributes().asMap().size() == 2));
+    }
+
     @Test void taskSignalsAreConvertedAndLinked() {
         Map<String, String> attrs = Map.of("extension.name", "TASK-T", "task.type", "diagnosis", "task.object", "demo");
         ObservationSpan span = observe.trace("SendMessage", SignalKind.CLIENT, attrs);
@@ -164,7 +182,7 @@ class ObservabilityTest {
         observe.trace("test", SignalKind.CLIENT, Map.of("negotiation.max_rounds", 1)).end();
         observe.log("test", LogSeverity.INFO, "body", Map.of("negotiation.round", "1"));
         observe.log("test", LogSeverity.INFO, "body", Map.of("negotiation.result", "unknown"));
-        assertTrue(metrics.collectAllMetrics().isEmpty());
+        assertTrue(metrics.collectAllMetrics().stream().noneMatch(item -> !item.getName().equals("openan.observability.rejected")));
         assertTrue(spans.getFinishedSpanItems().isEmpty()); assertTrue(logs.getFinishedLogRecordItems().isEmpty());
     }
     @Test void attributesAreValidatedAndSensitiveValuesAreCleaned() {
@@ -231,7 +249,7 @@ class ObservabilityTest {
         observe.metric("task.count", 999, Map.of("task.type", "x", "extension.name", "task-t"));
         assertTrue(spans.getFinishedSpanItems().isEmpty());
         assertTrue(logs.getFinishedLogRecordItems().isEmpty());
-        assertTrue(metrics.collectAllMetrics().isEmpty());
+        assertTrue(metrics.collectAllMetrics().stream().noneMatch(item -> !item.getName().equals("openan.observability.rejected")));
         var span = observe.trace("SendMessage", SignalKind.CLIENT, task());
         span.attributes(Map.of("task.object", "before"));
         span.attributes(Map.of("task.object", "after", "negotiation.id", "invalid"));

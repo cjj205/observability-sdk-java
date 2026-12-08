@@ -34,6 +34,8 @@ Trace 和 Log 的批处理队列位于内存中。导出重试、`flush()` 或 C
 
 白名单内的结构化日志使用 `observe.log`。通用 OpenTelemetry 日志使用 `observe.logRecord`；传入的可选事件名写入标准 EventName 字段，不会重复写入为 `event.name` 属性。
 
+SDK 使用指标管线导出 `openan.observability.rejected`，按固定的 `signal` 和 `reason` 分类统计被拒绝的输入，不包含调用方提供的名称或值。SDK 关闭期间的调用不计数；此指标不统计导出失败或队列丢弃。
+
 ## 快速开始
 
 需要 JDK 17+、Maven 和可用的 OpenTelemetry Collector。

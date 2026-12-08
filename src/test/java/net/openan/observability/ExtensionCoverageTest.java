@@ -150,7 +150,7 @@ class ExtensionCoverageTest {
             o.metric("task.duration", new BigDecimal("-1e-400"), Map.of("task.type", "t"));
             o.metric("negotiation.count", 999, Map.of("negotiation.round", 1));
             o.metric("task.count", 999, Map.of("task.type", "x", "notification.result", "sent"));
-            var data = reader.collectAllMetrics(); assertEquals(8, data.size());
+            var data = reader.collectAllMetrics().stream().filter(item -> !item.getName().equals("openan.observability.rejected")).toList(); assertEquals(8, data.size());
             for (var metric : data) {
                 String id = metric.getName().substring(P.length());
                 boolean histogram = Set.of("task.duration", "negotiation.rounds", "authorization.preauthorize.duration").contains(id);

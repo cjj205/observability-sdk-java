@@ -53,6 +53,7 @@ public final class Observability {
     private final Map<String, DoubleHistogram> histograms = new HashMap<>();
     private final Map<String, LongCounter> counters = new HashMap<>();
     private final AtomicBoolean enabled;
+    private final LongCounter rejected;
     Observability(OpenTelemetry otel) {
         this(otel, new AtomicBoolean(true));
     }
@@ -61,6 +62,7 @@ public final class Observability {
         tracer = otel.getTracer("a2at.observability");
         logger = otel.getLogsBridge().get("a2at.observability");
         Meter meter = otel.getMeter("a2at.observability");
+        rejected = meter.counterBuilder("openan.observability.rejected").setDescription("Rejected observation inputs").build();
         Definitions.METRICS.forEach((name, metric) -> registerMetric(meter, metric.name(), metric));
     }
     private void registerMetric(Meter meter, String name, Definitions.Metric metric) {
@@ -101,9 +103,9 @@ public final class Observability {
             SpanBuilder builder = tracer.spanBuilder(name).setSpanKind(SpanKind.valueOf(kind.name())).setAllAttributes(attrs);
             builder.setParent(context);
             Span span = builder.startSpan();
-            return new ObservationSpan(span, context, definition);
+            return new ObservationSpan(span, context, definition, rejected);
         } catch (RuntimeException e) {
-            DIAGNOSTICS.warning("Observation trace rejected reason=" + ValidationFailure.reason(e));
+            reject("trace", e);
             return ObservationSpan.noop();
         }
     }
@@ -143,7 +145,7 @@ public final class Observability {
             String instrumentName = definition.name();
             if (definition.histogram()) histograms.get(instrumentName).record(number, attrs, context);
             else counters.get(instrumentName).add(value.longValue(), attrs, context);
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation metric rejected reason=" + ValidationFailure.reason(e)); }
+        } catch (RuntimeException e) { reject("metric", e); }
     }
     /** Emits a log record using the current context. */
     public void log(String name, LogSeverity severity, String body, Map<String, ?> attributes) {
@@ -184,7 +186,7 @@ public final class Observability {
             }
             if (timestamp != null) record.setTimestamp(timestamp);
             record.emit();
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation general log rejected reason=" + ValidationFailure.reason(e)); }
+        } catch (RuntimeException e) { reject("general_log", e); }
     }
     private void emitLog(String name, LogSeverity severity, String body, Map<String, ?> attributes, Context context) {
         try {
@@ -196,6 +198,12 @@ public final class Observability {
             logger.logRecordBuilder().setEventName(name).setSeverity(Severity.valueOf(severity.name()))
                 .setBody(Definitions.MESSAGE_LOG.equals(name) ? AttributesConverter.cleanPayload(body) : AttributesConverter.clean(body))
                 .setAllAttributes(attrs).setContext(context).emit();
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation log rejected reason=" + ValidationFailure.reason(e)); }
+        } catch (RuntimeException e) { reject("log", e); }
     }
+    private void reject(String signal, RuntimeException error) {
+        String reason = ValidationFailure.reason(error);
+        rejected.add(1, Attributes.builder().put("signal", signal).put("reason", reason).build());
+        DIAGNOSTICS.warning("Observation " + signal + " rejected reason=" + reason);
+    }
+
 }

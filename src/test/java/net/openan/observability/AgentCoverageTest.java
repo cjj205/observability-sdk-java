@@ -83,7 +83,7 @@ class AgentCoverageTest {
             observe.metric("gen_ai.client.inference.usage.input_tokens", 1, Map.of("gen_ai.operation.name", "chat", "gen_ai.provider.name", "openai", "gen_ai.token.modality", 1));
             observe.log("agent.lcm", LogSeverity.INFO, "invalid", Map.of("gen_ai.agent.name", "a", "agent.state", "running", "workflow.id", "wf-1"));
             assertTrue(spans.getFinishedSpanItems().isEmpty());
-            assertTrue(metrics.collectAllMetrics().isEmpty());
+            assertTrue(metrics.collectAllMetrics().stream().noneMatch(item -> !item.getName().equals("openan.observability.rejected")));
             assertTrue(logs.getFinishedLogRecordItems().isEmpty());
         }
     }
@@ -131,7 +131,7 @@ class AgentCoverageTest {
                 "substep.status", "success", "gen_ai.agent.name", "diagnosis-agent", "substep.automated", false));
             observe.trace("substep.classify", SignalKind.INTERNAL, Map.of(
                 "gen_ai.agent.name", "diagnosis-agent", "substep.name", "classify", "substep.status", "completed", "substep.automated", "false"));
-            assertTrue(metrics.collectAllMetrics().isEmpty());
+            assertTrue(metrics.collectAllMetrics().stream().noneMatch(item -> !item.getName().equals("openan.observability.rejected")));
             assertEquals(1, spans.getFinishedSpanItems().size());
         }
     }

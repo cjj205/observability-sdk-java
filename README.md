@@ -24,6 +24,8 @@ Application code ──> Observability SDK ──> OpenTelemetry SDK ──OTLP�
                               └── Agent / Substep
 ```
 
+The `openan.observability.rejected` counter reports rejected inputs by fixed `signal` and `reason` categories without caller-provided names or values. It uses the configured metrics pipeline and does not count disabled calls, exporter failures, or queue drops.
+
 ## Supported signals
 
 | Category | Traces | Metrics | Logs | Definition |

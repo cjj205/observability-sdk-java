@@ -86,7 +86,7 @@ class WorkflowCoverageTest {
             observe.metric("workflow.duration", 1, Map.of("workflow.type", "diagnosis", "business.domain", "transport"));
             observe.log("workflow", LogSeverity.INFO, "invalid", Map.of("workflow.id", "wf-1", "workflow.type", "diagnosis", "workflow.status", "running", "agent.state", "running"));
             assertTrue(spans.getFinishedSpanItems().isEmpty());
-            assertTrue(metrics.collectAllMetrics().isEmpty());
+            assertTrue(metrics.collectAllMetrics().stream().noneMatch(item -> !item.getName().equals("openan.observability.rejected")));
             assertTrue(logs.getFinishedLogRecordItems().isEmpty());
         }
     }
@@ -117,7 +117,7 @@ class WorkflowCoverageTest {
                 "workflow.type", "fault-diagnosis", "workflow.status", "completed", "workflow.automated", "true"));
             observe.trace("step.collect", SignalKind.INTERNAL, Map.<String, Object>of(
                 "workflow.step.name", "collect", "workflow.step.id", "step-1", "workflow.step.status", "active", "workflow.automated", true)).end();
-            assertEquals(1, metrics.collectAllMetrics().size());
+            assertEquals(1, metrics.collectAllMetrics().stream().filter(item -> !item.getName().equals("openan.observability.rejected")).count());
             assertEquals(1, count.getLongSumData().getPoints().size());
             assertEquals(1, spans.getFinishedSpanItems().size());
         }
@@ -145,7 +145,7 @@ class WorkflowCoverageTest {
                 "workflow.step.status", "success", "gen_ai.agent.name", "diagnosis-agent", "workflow.step.automated", false));
             observe.trace("step.dispatch-onsite", SignalKind.INTERNAL, Map.of(
                 "workflow.step.name", "dispatch-onsite", "workflow.step.id", "step-2", "workflow.step.status", "completed", "workflow.step.automated", "false"));
-            assertTrue(metrics.collectAllMetrics().isEmpty());
+            assertTrue(metrics.collectAllMetrics().stream().noneMatch(item -> !item.getName().equals("openan.observability.rejected")));
             assertEquals(1, spans.getFinishedSpanItems().size());
         }
     }
