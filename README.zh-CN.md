@@ -52,6 +52,8 @@ Trace 和 Log 的批处理队列位于内存中。导出重试、`flush()` 或 C
 
 根目录的 Maven 构建只包含核心 SDK。使用源码时先执行 `mvn -B -ntp install`，再分别在所需适配器目录执行 `mvn -B -ntp clean verify` 或 `install`。适配器和消费方工程的构建成功只证明依赖可编译和其测试通过；实际 Collector、框架运行及下游存储仍需分别验证。
 
+各框架的自动采集范围、接入位置和成本记录方法见 [框架接入与覆盖](doc/zh/框架接入与覆盖.md)。
+
 ## 快速开始
 
 需要 JDK 17+、Maven 和可用的 OpenTelemetry Collector。

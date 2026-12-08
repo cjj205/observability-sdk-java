@@ -56,6 +56,8 @@ On 2026-12-08, Maven Central metadata for `net.openan:observability-sdk` listed 
 
 The root Maven build includes only the core SDK. For source development, run `mvn -B -ntp install` at the root, then `mvn -B -ntp clean verify` or `install` in each required adapter directory. A successful adapter or consumer build proves compilation and its tests, not behavior with a real Collector, application framework, or storage backend.
 
+See [integration coverage](doc/en/integration-coverage.md) for framework boundaries, integration locations and a method for measuring adoption cost.
+
 ## Quick start
 
 JDK 17+, Maven, and a reachable OpenTelemetry Collector are required.

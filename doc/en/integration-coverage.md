@@ -1,0 +1,26 @@
+# Java SDK integration coverage
+
+[简体中文](../zh/框架接入与覆盖.md) · [Development guide](development-guide.md) · [Signal catalog](signal-catalog.md)
+
+This describes the current source and optional modules, not features guaranteed in a published Maven artifact. See the [README](../../README.md#versions-and-build-scope) for source versions. Counts are the **minimum integration locations per independent object or configuration**, not changed lines or a cost guarantee; application fields, async context and deduplication can require additional work.
+
+| Component | Minimum integration | Automatic collection | Application responsibilities and limits |
+|---|---|---|---|
+| A2A Java 1.2 client | Wrap each `ClientTransport` creation or injection point | CLIENT span, available protocol IDs, operation duration and W3C headers for unary calls | Supply business fields and response hooks; only wrapped calls are observed; prevent duplicate instrumentation |
+| A2A client streams | In addition, provide actual completion for each stream call | Overload with completion records stream, event, end and duration | Ordinary API propagates context only; complete the stage on success, failure, cancellation and timeout |
+| A2A Java 1.2 server | Wrap each `RequestHandler` and supply real inbound-header extraction | SERVER spans and available IDs; Publisher events, completion, error and cancellation | Unary span measures handler call; propagate context to async executors; unsubscribed or unterminated streams cannot be ended automatically |
+| JDK `HttpServer` | Wrap each supported `SendMessage` handler | Synchronous SERVER span and inbound W3C context | No streams, async task completion or HTTP status; avoid duplicate RequestHandler instrumentation |
+| A2A-T `LLMClient` | Wrap each client and supply actual provider, operation and modality | Available input/output token metrics from successful `structured()` responses | No LLM span or other framework; zero returned for absent provider usage cannot be distinguished from a real zero |
+| Log4j2 | Register an Appender per target logger configuration and choose Marker and event name | Matching logs, level and context; general mode also preserves timestamp and accepts ordinary MDC | `create` validates structured signals and retains MDC-first correlation; `createGeneral` uses general-log rules and prefers current context; applications control sensitive data |
+| Workflow / custom agent | Integrate the core API into the application or its execution framework | Conversion and validation of supplied Workflow, Step, Agent and Substep signals | This repository does not automatically detect all frameworks; verify any integration and field sources for the deployed version |
+
+See [A2A](../../observability-sdk-a2a-java/README.md), [LLM](../../observability-sdk-a2at-llm/README.md) and [Log4j2](../../observability-sdk-log4j2/README.md) for exact APIs and stream boundaries. General logs use general-log rules rather than the structured business-signal allowlist.
+
+## Measure integration cost in a real application
+
+1. Record application and dependency versions, object construction/injection sites, changed files and lines, and configuration entries.
+2. Separate automatically collected, application-supplied and unavailable fields; check disabling and duplicate signals from existing instrumentation.
+3. Exercise real success, failure, async and applicable stream paths; inspect signal counts, fields, units, status, trace IDs and parent relationships at the Collector.
+4. Compare application execution records with telemetry, check local rejection logs, and record integration time and limitations using distinct run IDs.
+
+Repository adapter tests cover A2A unary, streams and context, and LLM missing, partial and zero usage. The independent consumer emits synthetic data and is not evidence that a real A2A, Workflow or LLM integration has been completed.
