@@ -31,6 +31,21 @@ Role logs for these two runs did not match SDK rejection or exporter failure mes
 
 The test used real local A2A HTTP and four JVMs, but simulated agents, network data and LLM. It does not verify real LLM usage, durable backend storage, production load, task recovery after restart or compatibility with other versions. Person-hours for adoption in a clean business application were not measured; runtime duration is not adoption time.
 
+## Historical demo change-size reference
+
+These figures come from per-file `git show --numstat` in `observability-center`. The commits include replacement of previous instrumentation, callback business logic and tests; they are not pure SDK integration costs for other applications and cannot establish person-hours.
+
+| Commit and purpose | Scope | Lines added / deleted |
+|---|---|---|
+| `3b4f87a` A2A client and model collection | Whole commit, 11 files including scripts, documentation, POM and code | 184 / 201 |
+| `3b4f87a` `SocketA2AJavaClientRuntime.java` | Replaces existing call instrumentation, including stream and response logic | 79 / 159 |
+| `3b4f87a` `TaskTCodec.java` | Model client construction and injection | 5 / 11 |
+| `fc5b0f8` server and callbacks | Whole commit, 12 files including callback business logic and tests | 242 / 27 |
+| `fc5b0f8` `HttpMockAgentServer.java` | RequestHandler wrapping and context integration | 25 / 4 |
+| `c2d9165` async context and task isolation | Whole commit, 3 files including tests | 16 / 6 |
+
+For example, run `git show --numstat 3b4f87a -- complaint-observability-demo` in that repository. These mixed-purpose line counts describe the historical demo changes, not a universal minimum; use the steps below to measure an actual target application.
+
 ## Measure integration cost in a real application
 
 1. Record application and dependency versions, object construction/injection sites, changed files and lines, and configuration entries.
