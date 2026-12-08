@@ -48,6 +48,10 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 }
 ```
 
+### `runtimeStatus()` 与 `signalDefinitionVersions()`
+
+`runtimeStatus()` 返回本地 `enabled`、`closed`、`reconfiguring` 标记。关闭 SDK 后 enabled 开关仍可能为 true；这些标记不能反映 Collector 或存储健康状态。`signalDefinitionVersions()` 返回内置运行时 YAML 的版本。二者均返回不可变快照；读取期间生命周期状态可能变化。配置和导出诊断可结合 `diagnosticSummary()`、`exportFailureCounts()` 查看。
+
 ### `diagnosticSummary()`
 
 返回生效的导出地址 origin、协议、服务名、指标间隔、导出超时及配置来源（`builder`、`environment` 或 `default`）。结果不包含地址路径、请求头名称和值或 TLS 材料；主机名和服务名仍可能属于敏感信息。SDK 不会自动打印此快照。导出器正在切换时可能读到切换前或切换后的配置。

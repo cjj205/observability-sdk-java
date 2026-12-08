@@ -44,6 +44,10 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 
 Use it before a short-lived process exits.
 
+### `runtimeStatus()` and `signalDefinitionVersions()`
+
+`runtimeStatus()` returns local `enabled`, `closed`, and `reconfiguring` flags. The enabled switch can remain true after close; these flags do not report Collector or storage health. `signalDefinitionVersions()` returns the bundled runtime YAML versions. Both return immutable snapshots; lifecycle flags may change while read. Use `diagnosticSummary()` and `exportFailureCounts()` alongside these methods for configuration and exporter diagnostics.
+
 ### `diagnosticSummary()`
 
 Returns the active export endpoint origin, protocol, service name, metric interval, export timeout, and their configuration sources (`builder`, `environment`, or `default`). Endpoint paths, header names and values, and TLS material are omitted; the host and service name are included and may be sensitive in your environment. The SDK does not log this snapshot automatically. A replacement in progress may return either configuration.

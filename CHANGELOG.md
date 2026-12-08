@@ -4,6 +4,8 @@
 
 ### Included
 
+- Local lifecycle status and bundled signal definition version snapshots.
+
 - Optional A2A payload suppression for request/response span attributes and structured message log bodies.
 
 - Optional Log4j2 general-log bridge for ordinary MDC, while preserving the existing structured bridge.

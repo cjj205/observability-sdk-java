@@ -39,6 +39,24 @@ class RuntimeConfigurationTest {
     @TempDir Path tempDir;
 
     @Test
+    void runtimeStatusAndDefinitionVersionsAreLocalImmutableSnapshots() throws Exception {
+        try (Receiver receiver = Receiver.start()) {
+            var sdk = ObservabilitySdk.start(config(receiver.endpoint()).build());
+            try {
+                assertEquals(Map.of("enabled", true, "closed", false, "reconfiguring", false), sdk.runtimeStatus());
+                assertEquals(Map.of("a2at", "1.0.0", "agent", "1.0.0", "workflow", "1.0.0"), sdk.signalDefinitionVersions());
+                assertThrows(UnsupportedOperationException.class, () -> sdk.signalDefinitionVersions().put("agent", "wrong"));
+                sdk.setEnabled(false);
+                assertFalse(sdk.runtimeStatus().get("enabled"));
+                sdk.close();
+                assertTrue(sdk.runtimeStatus().get("closed"));
+            } finally {
+                sdk.close();
+            }
+        }
+    }
+
+    @Test
     void disableSkipsNewSignalsAndEnableResumesRecording() throws Exception {
         try (Receiver receiver = Receiver.start()) {
             var config = config(receiver.endpoint()).enabled(false).build();

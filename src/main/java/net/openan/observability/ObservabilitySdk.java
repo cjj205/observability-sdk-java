@@ -262,6 +262,21 @@ public final class ObservabilitySdk implements AutoCloseable {
     }
 
     /**
+     * Returns a point-in-time snapshot of local lifecycle flags. Enabled reflects the configured recording switch,
+     * including after close; it does not indicate delivery health. Values may change while the snapshot is read.
+     *
+     * @return immutable snapshot containing enabled, closed and reconfiguring
+     */
+    public Map<String, Boolean> runtimeStatus() {
+        return Map.of("enabled", enabled.get(), "closed", closed.get(), "reconfiguring", reconfiguring.get());
+    }
+
+    /** Returns immutable versions of the bundled A2A-T, workflow and agent signal definitions. */
+    public Map<String, String> signalDefinitionVersions() {
+        return net.openan.observability.internal.Definitions.CONFIGURATION_VERSIONS;
+    }
+
+    /**
      * Replaces the OTLP exporters used by existing trace, metric, and log pipelines.
      *
      * <p>The resource identity, payload policy, metric interval, and batch processor settings cannot change on a running
