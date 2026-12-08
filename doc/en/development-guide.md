@@ -216,6 +216,8 @@ into a carrier and persist it with the application's task ID. The application mu
 callback or Webhook arrives and must enforce task authorization and expiry. The SDK does not provide durable task
 storage or infer a missing context.
 
+See [durable tasks and webhooks](durable-task-context.md) for a complete host-side save and restore flow and its boundaries.
+
 ## 5. Collector configuration
 
 `examples/collector-config.yaml` exposes the following OTLP receivers:
