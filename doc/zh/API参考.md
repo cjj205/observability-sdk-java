@@ -48,6 +48,20 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 }
 ```
 
+### `runtimeStatus()` 与 `signalDefinitionVersions()`
+
+`runtimeStatus()` 返回本地 `enabled`、`closed`、`reconfiguring` 标记。关闭 SDK 后 enabled 开关仍可能为 true；这些标记不能反映 Collector 或存储健康状态。`signalDefinitionVersions()` 返回内置运行时 YAML 的版本。二者均返回不可变快照；读取期间生命周期状态可能变化。配置和导出诊断可结合 `diagnosticSummary()`、`exportFailureCounts()` 查看。
+
+### `diagnosticSummary()`
+
+返回 SDK 构件版本、生效的导出地址 origin、协议、服务名、指标间隔、导出超时及配置来源（`builder`、`environment` 或 `default`）。结果不包含地址路径、请求头名称和值或 TLS 材料；主机名和服务名仍可能属于敏感信息。SDK 不会自动打印此快照。导出器正在切换时可能读到切换前或切换后的配置。
+
+源码运行或部分 shaded 构建缺少 JAR 版本元数据时，版本显示为 `unknown`。
+
+### `exportFailureCounts()`
+
+返回不可变的本地快照，按 `trace`、`metric` 和 `log` 分别统计累计导出失败批次。计数随 SDK 实例重建归零，不因 flush 或更新导出器归零。不包含队列丢弃、校验拒绝和未到达导出器的失败，也不能确认后端存储；三个数值可能在略有不同的时刻读取。
+
 ### `close()`
 
 关闭 OpenTelemetry provider。推荐使用 try-with-resources；关闭后不应继续使用此 SDK。
@@ -56,7 +70,7 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 
 `setEnabled(boolean)` 控制是否创建新的观测信号，`isEnabled()` 返回当前状态。关闭后，已经创建的 Span 仍可结束并导出。
 
-`CompletableResultCode updateExporters(SdkConfig config)` 可更新三类信号的 OTLP endpoint、协议、请求头、TLS 材料和导出超时。SDK 先创建新 exporter 并 flush 当前 provider；`serviceName`、指标间隔或批处理参数发生变化时会拒绝更新，需新建 SDK 实例。
+`CompletableResultCode updateExporters(SdkConfig config)` 可更新三类信号的 OTLP endpoint、协议、请求头、TLS 材料和导出超时。SDK 先创建新 exporter 并 flush 当前 provider；`serviceName`、正文策略、指标间隔或批处理参数发生变化时会拒绝更新，需新建 SDK 实例。若替换前关闭 SDK，更新失败并关闭新 exporter；若替换后关闭旧 exporter 失败，更新会报告失败但不会回滚新配置，可通过 `diagnosticSummary()` 查看。
 
 ## `SdkConfig` 与 `SdkConfig.Builder`
 
@@ -73,6 +87,7 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 | `trustedCertificate(Path)` | `OTEL_EXPORTER_OTLP_CERTIFICATE` | 系统信任库 | PEM 或 DER 格式的 X.509 CA；只可配合 `https` |
 | `clientCertificate(Path)` + `clientPrivateKey(Path)` | — | 无 | mTLS 客户端证书与配对 PEM 私钥；只可配合 `https` |
 | `exportTimeout(Duration)` | `OTEL_EXPORTER_OTLP_TIMEOUT` | 10 秒 | 单个 OTLP 批次导出超时；零表示不设导出时限 |
+| `captureA2aPayloads(boolean)` | — | `true` | 为 `false` 时省略 A2A request/response Span 属性并替换结构化消息日志正文；不保护其他内容 |
 | `enabled(boolean)` | — | `true` | 初始运行时采集状态 |
 | `spanBatch(BatchConfig)` | — | 2048 / 512 / 5s / 30s | Trace 队列、批大小、延迟和处理器超时 |
 | `logBatch(BatchConfig)` | — | 2048 / 512 / 1s / 30s | Log 队列、批大小、延迟和处理器超时 |
@@ -97,6 +112,8 @@ var config = SdkConfig.builder()
 `sdk.observe()` 返回的对象提供三类信号方法。传入的属性名称可使用 YAML 中的短名称，也可使用其声明的 OpenTelemetry 全名；同一个属性不可同时使用两种名称。
 
 校验不通过时，该条信号不会导出，SDK 会记录不含业务属性值的诊断日志。
+
+`SignalNames.Trace`、`SignalNames.Metric`、`SignalNames.Log` 和 `SignalNames.Attribute` 提供与内置运行时定义对应的编译期字符串常量。`Trace.STEP_PREFIX` 和 `Trace.SUBSTEP_PREFIX` 需要追加非空名称。属性常量并不代表该属性适用于所有信号；允许字段、必填项、类型、单位和状态请查信号目录。Java 会在编译时内联字符串常量，切换 SDK 版本后请重新编译使用方。
 
 ### `trace`
 
@@ -309,7 +326,7 @@ A2A Java 1.2 的标准流式方法没有完成阶段。包装器只在这些方�
 
 ### Log4j2 桥接
 
-`observability-sdk-log4j2` 提供 `OpenanObservabilityLog4j2Appender.create(...)`。将它注册到 Log4j2，并指定 Marker 和有效的结构化日志名；不带该 Marker 的日志会被忽略。Appender 将普通 MDC 内容复制为属性，并映射 Log4j2 日志级别。它会从属性中移除 MDC `traceId`、`spanId`；当前线程没有 OTel 上下文时，只将这两个值用于日志关联。
+`observability-sdk-log4j2` 提供 `OpenanObservabilityLog4j2Appender.create(...)`。将它注册到 Log4j2，并指定 Marker 和有效的结构化日志名；不带该 Marker 的日志会被忽略。Appender 将普通 MDC 内容复制为属性，并映射 Log4j2 日志级别。它会从属性中移除 MDC `traceId`、`spanId`；`create` 保留 MDC 优先的关联方式。`createGeneral(...)` 使用通用日志规则，并优先使用有效的当前 OTel 上下文。
 
 ## 信号名称速查
 

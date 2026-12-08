@@ -45,3 +45,5 @@ mvn -B -ntp package exec:java '-Dexec.mainClass=net.openan.observability.consume
 本地存储栈运行后，打开 Jaeger http://127.0.0.1:16686 并按程序的 service.name 查询 Trace。在 Prometheus http://127.0.0.1:19090 查询指标，在 OpenSearch 地址 http://127.0.0.1:19200 的 a2at-logs-v2 索引查询日志。
 
 [本地存储指南](../deploy/local-storage/README.zh-CN.md)提供查询示例、Exemplar 说明、数据保留规则和端到端存储验证命令。英文版见[此处](README.md)。
+
+Smoke 程序也会检查所消费 SDK JAR 的构件版本。源码运行或 shaded 构建可能正常显示 `unknown`，需要采用适合该打包方式的检查。

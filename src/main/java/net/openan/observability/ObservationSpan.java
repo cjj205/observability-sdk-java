@@ -43,14 +43,19 @@ public final class ObservationSpan implements AutoCloseable {
     private final Span span;
     private final Context context;
     private final Definitions.Signal definition;
+    private final boolean captureA2aPayloads;
     private final AtomicBoolean ended = new AtomicBoolean();
-    ObservationSpan(Span span, Context parent, Definitions.Signal definition) { this.span = span; this.context = parent.with(span); this.definition = definition; }
-    static ObservationSpan noop() { return new ObservationSpan(Span.getInvalid(), Context.root(), null); }
+    ObservationSpan(Span span, Context parent, Definitions.Signal definition, boolean captureA2aPayloads) { this.span = span; this.context = parent.with(span); this.definition = definition; this.captureA2aPayloads = captureA2aPayloads; }
+    static ObservationSpan noop() { return new ObservationSpan(Span.getInvalid(), Context.root(), null, false); }
     /** Adds configured attributes to this span. Invalid attributes are discarded. */
     public void attributes(Map<String, ?> attrs) {
         if (definition == null) return;
-        try { span.setAllAttributes(AttributesConverter.convertSignal(attrs, 'S', definition, false)); }
-        catch (RuntimeException ex) { DIAGNOSTICS.warning("Observation span attributes rejected reason=" + ValidationFailure.reason(ex)); }
+        try { span.setAllAttributes(AttributesConverter.removeA2aPayloads(AttributesConverter.convertSignal(attrs, 'S', definition, false), captureA2aPayloads)); }
+        catch (RuntimeException ex) {
+            String reason = ValidationFailure.reason(ex);
+            DIAGNOSTICS.warning("Observation span attributes rejected reason=" + reason);
+            ValidationFailure.debug(DIAGNOSTICS, ex);
+        }
     }
     /** Marks this span as successful. */
     public void ok() { span.setStatus(StatusCode.OK); }

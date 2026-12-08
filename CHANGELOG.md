@@ -4,6 +4,18 @@
 
 ### Included
 
+- SDK package version in local configuration diagnostics when JAR metadata is available.
+
+- Compile-time signal and attribute names checked against the bundled runtime definitions.
+
+- Local lifecycle status and bundled signal definition version snapshots.
+
+- Optional A2A payload suppression for request/response span attributes and structured message log bodies.
+
+- Optional Log4j2 general-log bridge for ordinary MDC, while preserving the existing structured bridge.
+
+- Local export failure counts by signal, a configuration diagnostic summary, and opt-in validation debug details.
+
 - A2A/A2A-T, Workflow, and Agent Trace, Metric, and Log APIs.
 - Versioned signal definitions in `a2at.yaml`, `workflow.yaml`, and `agent.yaml`.
 - OTLP gRPC and HTTP/Protobuf export, request headers, trusted CA certificates, export timeout, and flush failure reporting.

@@ -74,22 +74,25 @@ public final class ObservabilitySdk implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean enabled;
     private final AtomicBoolean reconfiguring = new AtomicBoolean();
+    private final Object lifecycleLock = new Object();
     private final TrackingSpanExporter spanExporter;
     private final TrackingMetricExporter metricExporter;
     private final TrackingLogRecordExporter logExporter;
     private final SdkConfig providerConfig;
+    private volatile SdkConfig activeConfig;
 
     private ObservabilitySdk(OpenTelemetrySdk otel, AtomicLong exportFailures, boolean enabled,
         TrackingSpanExporter spanExporter, TrackingMetricExporter metricExporter, TrackingLogRecordExporter logExporter,
         SdkConfig providerConfig) {
         this.otel = otel;
         this.enabled = new AtomicBoolean(enabled);
-        this.observe = new Observability(otel, this.enabled);
+        this.observe = new Observability(otel, this.enabled, providerConfig.captureA2aPayloads);
         this.exportFailures = exportFailures;
         this.spanExporter = spanExporter;
         this.metricExporter = metricExporter;
         this.logExporter = logExporter;
         this.providerConfig = providerConfig;
+        this.activeConfig = providerConfig;
     }
 
     /** Starts the SDK and configures OTLP exporters from the supplied configuration. */
@@ -260,12 +263,29 @@ public final class ObservabilitySdk implements AutoCloseable {
     }
 
     /**
+     * Returns a point-in-time snapshot of local lifecycle flags. Enabled reflects the configured recording switch,
+     * including after close; it does not indicate delivery health. Values may change while the snapshot is read.
+     *
+     * @return immutable snapshot containing enabled, closed and reconfiguring
+     */
+    public Map<String, Boolean> runtimeStatus() {
+        return Map.of("enabled", enabled.get(), "closed", closed.get(), "reconfiguring", reconfiguring.get());
+    }
+
+    /** Returns immutable versions of the bundled A2A-T, workflow and agent signal definitions. */
+    public Map<String, String> signalDefinitionVersions() {
+        return net.openan.observability.internal.Definitions.CONFIGURATION_VERSIONS;
+    }
+
+    /**
      * Replaces the OTLP exporters used by existing trace, metric, and log pipelines.
      *
-     * <p>The resource identity, metric interval, and batch processor settings cannot change on a running
+     * <p>The resource identity, payload policy, metric interval, and batch processor settings cannot change on a running
      * provider. Build a new SDK instance when those settings need to change. The method first builds all
      * replacement exporters and flushes the current providers. If either step fails, the active exporters
-     * remain in use.
+     * remain in use. If the SDK closes before replacement, new exporters are shut down and the update fails.
+     * Once replacement has happened, failure to shut down an old exporter reports failure but does not roll back
+     * the replacement; inspect {@link #diagnosticSummary()} for the active configuration.
      */
     public CompletableResultCode updateExporters(SdkConfig config) {
         if (config == null || closed.get() || !reconfiguring.compareAndSet(false, true)) {
@@ -288,16 +308,20 @@ public final class ObservabilitySdk implements AutoCloseable {
             otel.getSdkLoggerProvider().forceFlush()));
         CompletableResultCode result = new CompletableResultCode();
         drained.whenComplete(() -> {
-            if (!drained.isSuccess()) {
-                closeExporters(replacement);
-                reconfiguring.set(false);
-                result.fail();
-                return;
+            CompletableResultCode retired;
+            synchronized (lifecycleLock) {
+                if (!drained.isSuccess() || closed.get()) {
+                    closeExporters(replacement);
+                    reconfiguring.set(false);
+                    result.fail();
+                    return;
+                }
+                retired = CompletableResultCode.ofAll(List.of(
+                    spanExporter.replace(replacement.spans()),
+                    metricExporter.replace(replacement.metrics()),
+                    logExporter.replace(replacement.logs())));
+                activeConfig = config;
             }
-            CompletableResultCode retired = CompletableResultCode.ofAll(List.of(
-                spanExporter.replace(replacement.spans()),
-                metricExporter.replace(replacement.metrics()),
-                logExporter.replace(replacement.logs())));
             retired.whenComplete(() -> {
                 reconfiguring.set(false);
                 if (retired.isSuccess()) result.succeed(); else result.fail();
@@ -307,7 +331,8 @@ public final class ObservabilitySdk implements AutoCloseable {
     }
 
     private boolean sameProviderSettings(SdkConfig config) {
-        return config.serviceName.equals(providerConfig.serviceName)
+        return config.captureA2aPayloads == providerConfig.captureA2aPayloads
+            && config.serviceName.equals(providerConfig.serviceName)
             && config.metricInterval.equals(providerConfig.metricInterval)
             && sameBatch(config.spanBatch, providerConfig.spanBatch)
             && sameBatch(config.logBatch, providerConfig.logBatch);
@@ -324,6 +349,35 @@ public final class ObservabilitySdk implements AutoCloseable {
         exporters.spans().shutdown();
         exporters.metrics().shutdown();
         exporters.logs().shutdown();
+    }
+
+    /**
+     * Returns the active export configuration without headers, endpoint path, or TLS material.
+     * During an exporter replacement, the snapshot may describe either configuration. The SDK version is
+     * "unknown" when package metadata is absent, for example in an IDE or some shaded applications.
+     *
+     * @return immutable diagnostic snapshot
+     */
+    public Map<String, String> diagnosticSummary() {
+        var summary = new java.util.HashMap<>(activeConfig.diagnosticSummary());
+        var provider = providerConfig.diagnosticSummary();
+        String version = ObservabilitySdk.class.getPackage().getImplementationVersion();
+        summary.put("sdkVersion", version == null ? "unknown" : version);
+        summary.put("serviceNameSource", provider.get("serviceNameSource"));
+        summary.put("metricIntervalSource", provider.get("metricIntervalSource"));
+        return Map.copyOf(summary);
+    }
+
+    /**
+     * Returns cumulative failed export batches for each signal since this SDK instance started.
+     * Queue drops, rejected inputs, and failures that do not reach an exporter are not counted.
+     * Values can change while the snapshot is being read and are not reset by flush or exporter updates.
+     *
+     * @return immutable snapshot keyed by trace, metric, and log
+     */
+    public Map<String, Long> exportFailureCounts() {
+        return Map.of("trace", spanExporter.failures.get(), "metric", metricExporter.failures.get(),
+            "log", logExporter.failures.get());
     }
 
     /**
@@ -347,19 +401,23 @@ public final class ObservabilitySdk implements AutoCloseable {
     /** Closes all providers and releases exporter resources. This operation is idempotent. */
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
-            otel.close();
+        boolean closeProviders;
+        synchronized (lifecycleLock) {
+            closeProviders = closed.compareAndSet(false, true);
         }
+        if (closeProviders) otel.close();
     }
 
-    private static void trackExport(CompletableResultCode result, AtomicLong exportFailures) {
+    private static void trackExport(CompletableResultCode result, AtomicLong exportFailures, AtomicLong failures) {
         if (result == null) {
             exportFailures.incrementAndGet();
+            failures.incrementAndGet();
             return;
         }
         result.whenComplete(() -> {
             if (!result.isSuccess()) {
                 exportFailures.incrementAndGet();
+                failures.incrementAndGet();
             }
         });
     }
@@ -367,6 +425,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     private static final class TrackingSpanExporter implements SpanExporter {
         private volatile SpanExporter delegate;
         private final AtomicLong exportFailures;
+        private final AtomicLong failures = new AtomicLong();
 
         private TrackingSpanExporter(SpanExporter delegate, AtomicLong exportFailures) {
             this.delegate = delegate;
@@ -377,10 +436,11 @@ public final class ObservabilitySdk implements AutoCloseable {
         public CompletableResultCode export(java.util.Collection<SpanData> spans) {
             try {
                 CompletableResultCode result = delegate.export(spans);
-                trackExport(result, exportFailures);
+                trackExport(result, exportFailures, failures);
                 return result;
             } catch (RuntimeException | Error e) {
                 exportFailures.incrementAndGet();
+                failures.incrementAndGet();
                 throw e;
             }
         }
@@ -399,6 +459,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     private static final class TrackingMetricExporter implements MetricExporter {
         private volatile MetricExporter delegate;
         private final AtomicLong exportFailures;
+        private final AtomicLong failures = new AtomicLong();
 
         private TrackingMetricExporter(MetricExporter delegate, AtomicLong exportFailures) {
             this.delegate = delegate;
@@ -424,10 +485,11 @@ public final class ObservabilitySdk implements AutoCloseable {
         public CompletableResultCode export(java.util.Collection<MetricData> metrics) {
             try {
                 CompletableResultCode result = delegate.export(metrics);
-                trackExport(result, exportFailures);
+                trackExport(result, exportFailures, failures);
                 return result;
             } catch (RuntimeException | Error e) {
                 exportFailures.incrementAndGet();
+                failures.incrementAndGet();
                 throw e;
             }
         }
@@ -446,6 +508,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     private static final class TrackingLogRecordExporter implements LogRecordExporter {
         private volatile LogRecordExporter delegate;
         private final AtomicLong exportFailures;
+        private final AtomicLong failures = new AtomicLong();
 
         private TrackingLogRecordExporter(LogRecordExporter delegate, AtomicLong exportFailures) {
             this.delegate = delegate;
@@ -456,10 +519,11 @@ public final class ObservabilitySdk implements AutoCloseable {
         public CompletableResultCode export(java.util.Collection<LogRecordData> logs) {
             try {
                 CompletableResultCode result = delegate.export(logs);
-                trackExport(result, exportFailures);
+                trackExport(result, exportFailures, failures);
                 return result;
             } catch (RuntimeException | Error e) {
                 exportFailures.incrementAndGet();
+                failures.incrementAndGet();
                 throw e;
             }
         }

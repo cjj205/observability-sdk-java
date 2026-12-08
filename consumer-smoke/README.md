@@ -45,3 +45,5 @@ Each program flushes telemetry before exit. A failed flush exits with an error. 
 With the local storage stack running, open Jaeger at http://127.0.0.1:16686 and search for the program's service.name. Query metrics in Prometheus at http://127.0.0.1:19090, and logs in OpenSearch index a2at-logs-v2 at http://127.0.0.1:19200.
 
 The [local storage guide](../deploy/local-storage/README.md) includes concrete queries, Exemplar behavior, data retention, and the end-to-end storage verification command. The [Chinese guide](README.zh-CN.md) describes the scenario boundaries in Chinese.
+
+The smoke application also checks that the consumed SDK JAR exposes its package version; source or shaded builds may legitimately report `unknown` and require a different packaging check.

@@ -49,8 +49,10 @@ public final class SdkConfig {
     final byte[] clientCertificate;
     final byte[] clientPrivateKey;
     final boolean enabled;
+    final boolean captureA2aPayloads;
     final BatchConfig spanBatch;
     final BatchConfig logBatch;
+    private final Map<String, String> sources;
 
     private SdkConfig(Builder builder, Map<String, String> env) {
         protocol = select(builder.protocol, env.get("OTEL_EXPORTER_OTLP_PROTOCOL"), "grpc")
@@ -137,8 +139,36 @@ public final class SdkConfig {
             clientPrivateKey = readPrivateKey(clientPrivateKeyPath);
         }
         enabled = builder.enabled;
+        captureA2aPayloads = builder.captureA2aPayloads;
         spanBatch = builder.spanBatch;
         logBatch = builder.logBatch;
+        sources = Map.of(
+            "endpoint", source(builder.endpoint, env.get("OTEL_EXPORTER_OTLP_ENDPOINT")),
+            "protocol", source(builder.protocol, env.get("OTEL_EXPORTER_OTLP_PROTOCOL")),
+            "serviceName", source(builder.serviceName, env.get("OTEL_SERVICE_NAME")),
+            "metricInterval", source(builder.metricInterval, env.get("OTEL_METRIC_EXPORT_INTERVAL")),
+            "exportTimeout", source(builder.exportTimeout, env.get("OTEL_EXPORTER_OTLP_TIMEOUT")),
+            "headers", source(builder.headers, env.get("OTEL_EXPORTER_OTLP_HEADERS")));
+    }
+
+    private static String source(Object explicit, String environment) {
+        return explicit != null ? "builder" : environment == null || environment.isBlank() ? "default" : "environment";
+    }
+
+    /**
+     * Returns non-secret settings and their origins. Endpoint paths, headers, and TLS material are omitted.
+     * The returned endpoint is the origin only and may differ from the full configured export path.
+     *
+     * @return immutable diagnostic snapshot
+     */
+    public Map<String, String> diagnosticSummary() {
+        return Map.ofEntries(Map.entry("endpointOrigin", endpoint.getScheme() + "://" + endpoint.getRawAuthority()),
+            Map.entry("protocol", protocol), Map.entry("serviceName", serviceName),
+            Map.entry("metricInterval", metricInterval.toString()), Map.entry("exportTimeout", exportTimeout.toString()),
+            Map.entry("captureA2aPayloads", Boolean.toString(captureA2aPayloads)),
+            Map.entry("endpointSource", sources.get("endpoint")), Map.entry("protocolSource", sources.get("protocol")),
+            Map.entry("serviceNameSource", sources.get("serviceName")), Map.entry("metricIntervalSource", sources.get("metricInterval")),
+            Map.entry("exportTimeoutSource", sources.get("exportTimeout")), Map.entry("headersSource", sources.get("headers")));
     }
 
     private static String select(String explicit, String environment, String fallback) {
@@ -257,6 +287,7 @@ public final class SdkConfig {
         private Path clientCertificate;
         private Path clientPrivateKey;
         private boolean enabled = true;
+        private boolean captureA2aPayloads = true;
         private BatchConfig spanBatch = BatchConfig.builder().build();
         private BatchConfig logBatch = BatchConfig.builder().scheduleDelay(Duration.ofSeconds(1)).build();
 
@@ -339,6 +370,13 @@ public final class SdkConfig {
 
         /** Controls whether recording starts enabled. The setting can later be changed on the SDK instance. */
         public Builder enabled(boolean value) { enabled = value; return this; }
+
+        /**
+         * Controls A2A request/response attributes and structured message log bodies. Defaults to true for
+         * compatibility. False omits request/response attributes and replaces message bodies with [REDACTED].
+         * Other attributes, logs and exception messages are not affected.
+         */
+        public Builder captureA2aPayloads(boolean value) { captureA2aPayloads = value; return this; }
 
         /** Sets trace batch queue, batch-size, schedule-delay, and processor-timeout settings. */
         public Builder spanBatch(BatchConfig value) {

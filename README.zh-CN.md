@@ -34,6 +34,28 @@ Trace 和 Log 的批处理队列位于内存中。导出重试、`flush()` 或 C
 
 白名单内的结构化日志使用 `observe.log`。通用 OpenTelemetry 日志使用 `observe.logRecord`；传入的可选事件名写入标准 EventName 字段，不会重复写入为 `event.name` 属性。
 
+`sdk.exportFailureCounts()` 返回本地的不可变快照，分别统计 Trace、Metric 和 Log 的导出失败批次。计数跨 flush 和导出器更新保留，SDK 实例重建后归零；不包含队列丢弃、被拒绝输入和未到达导出器的失败，也不能证明后端已存储数据。
+
+
+## 版本和构建范围
+
+以下是本仓库源码 POM 的依赖组合，用于从源码构建；它们不是对所有版本组合的兼容性承诺。
+
+| 模块 | 源码版本 | 直接依赖 / 构建条件 |
+|---|---|---|
+| 核心 SDK | `0.1.0-SNAPSHOT` | JDK 17+、OpenTelemetry 1.68.0 |
+| A2A Java 适配器 | `0.1.0-SNAPSHOT` | 同版本核心、A2A Java `1.2.0.Final` |
+| A2A-T LLM 适配器 | `0.1.0-SNAPSHOT` | 同版本核心、A2A-T LLM `1.1.1` |
+| Log4j2 适配器 | `0.1.0-SNAPSHOT` | 同版本核心；应用提供 Log4j2 Core，源码 POM 使用 `2.25.3` |
+
+截至 2026-12-08，Maven Central 的 `net.openan:observability-sdk` 元数据列出 `0.0.1-rc.1`；以上三个适配器坐标的元数据返回 404。发布状态可能变化，请在消费前核对仓库；不能假设 `main` 的功能已进入已发布包。
+
+根目录的 Maven 构建只包含核心 SDK。使用源码时先执行 `mvn -B -ntp install`，再分别在所需适配器目录执行 `mvn -B -ntp clean verify` 或 `install`。适配器和消费方工程的构建成功只证明依赖可编译和其测试通过；实际 Collector、框架运行及下游存储仍需分别验证。
+
+各框架的自动采集范围、接入位置和成本记录方法见 [框架接入与覆盖](doc/zh/框架接入与覆盖.md)。
+
+具体输入、OTel 字段、单位及关联示例见 [OTel 映射说明](doc/zh/OTel映射说明.md)。
+
 ## 快速开始
 
 需要 JDK 17+、Maven 和可用的 OpenTelemetry Collector。
@@ -74,6 +96,7 @@ import net.openan.observability.LogSeverity;
 import net.openan.observability.ObservabilitySdk;
 import net.openan.observability.SdkConfig;
 import net.openan.observability.SignalKind;
+import net.openan.observability.SignalNames;
 
 try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
         .serviceName("diagnosis-agent")
@@ -98,8 +121,8 @@ try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
         "workflow.id", "wf-001",
         "workflow.type", "fault-diagnosis",
         "workflow.status", "running");
-    try (var span = observe.trace("workflow", SignalKind.INTERNAL, workflow)) {
-        observe.metric("workflow.duration", 42, Map.of(
+    try (var span = observe.trace(SignalNames.Trace.WORKFLOW, SignalKind.INTERNAL, workflow)) {
+        observe.metric(SignalNames.Metric.WORKFLOW_DURATION, 42, Map.of(
             "workflow.type", "fault-diagnosis",
             "workflow.status", "completed"));
         span.attributes(Map.of("workflow.status", "completed"));
@@ -178,6 +201,8 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 短属性名和带 `gen_ai.agent.a2at.` 前缀的属性名都可传入，SDK 导出时使用 YAML 中的 OTel 名称。同一属性同时使用短名和全名时，该条信号会被拒绝。非法 Trace、Metric 或 Log 不会发送到 Collector，并会输出不带输入值的诊断日志。
 
+`SdkConfig.builder().captureA2aPayloads(false)` 会在校验原始输入后省略 A2A Span 的 `request`、`response` 属性，并将结构化 `message` 日志正文替换为 `[REDACTED]`。为兼容现有使用，默认值为 `true`。该设置不处理其他属性、通用日志、异常消息或其他 SDK 产生的数据。请在启动前配置；更改时需新建 SDK 实例。
+
 ## OTLP 配置
 
 | Builder 方法 | 环境变量 | 默认值 |
@@ -204,7 +229,7 @@ HTTP/Protobuf 填写 Collector 基地址，SDK 自动追加 `/v1/traces`、`/v1/
 
 - [`observability-sdk-a2a-java/`](observability-sdk-a2a-java/) 为 A2A Java 1.2 客户端 Transport 与服务端 RequestHandler 提供包装器。客户端自动采集同步操作、协议元数据和耗时，并注入 W3C 上下文；服务端包装器从应用提供的入站请求头提取上下文。A2A Java 1.2 的标准客户端流式接口没有完成回调，因此该接口只传播上下文，不创建不完整的流 Span；要采集客户端流，需要使用带真实完成阶段的重载。服务端流 Span 覆盖到 Publisher 终止，普通服务端 Span 只测量处理方法调用时间，不代表 A2A Task 已完成。
 - [`observability-sdk-a2at-llm/`](observability-sdk-a2at-llm/) 从 A2A-T LLM 响应中已有的 Usage 记录采集输入和输出 Token 指标。响应没有 Usage 时不生成估算值。
-- [`observability-sdk-log4j2/`](observability-sdk-log4j2/) 仅转发带指定 Marker 的日志，将普通 MDC 内容复制为属性；`traceId`、`spanId` 会从属性中移除，仅在没有当前上下文时用于关联日志。
+- [`observability-sdk-log4j2/`](observability-sdk-log4j2/) 仅转发带指定 Marker 的日志。`create` 按结构化信号白名单校验 MDC；`createGeneral` 使用通用日志规则接收普通 MDC 字段，并优先使用当前 Trace 上下文。
 
 本地存储栈和独立消费者均提供双语说明：[Consumer Smoke](consumer-smoke/README.md) · [Consumer Smoke 中文版](consumer-smoke/README.zh-CN.md)；[Local Storage](deploy/local-storage/README.md) · [本地存储中文版](deploy/local-storage/README.zh-CN.md)。
 

@@ -24,6 +24,9 @@ Application code ──> Observability SDK ──> OpenTelemetry SDK ──OTLP�
                               └── Agent / Substep
 ```
 
+`sdk.exportFailureCounts()` returns a local immutable snapshot of failed export batches for trace, metric, and log. Counts persist across flushes and exporter updates and reset with the SDK instance. They exclude queue drops, rejected inputs, and failures before exporter invocation; they do not prove backend storage.
+
+
 ## Supported signals
 
 | Category | Traces | Metrics | Logs | Definition |
@@ -37,6 +40,25 @@ The runtime loads the definitions under `src/main/resources/observability/zh/`; 
 `extension.name` is the A2A-T branching field. Its value—`task-t`, `negotiation-t`, `notification-t`, or `authorization-t`—selects the span and log attribute allowlist for that extension. Other attributes are validated by name, type, signal scope, and requiredness; business values are not constrained.
 
 Use `observe.log` for allowlisted structured logs. `observe.logRecord` emits a general OpenTelemetry LogRecord; its optional event name is stored in the standard EventName field and is not duplicated as an `event.name` attribute.
+
+## Versions and build scope
+
+The following source POM combination is the baseline for building this repository; it is not a compatibility guarantee for other versions.
+
+| Module | Source version | Direct dependency / build requirement |
+|---|---|---|
+| Core SDK | `0.1.0-SNAPSHOT` | JDK 17+, OpenTelemetry 1.68.0 |
+| A2A Java adapter | `0.1.0-SNAPSHOT` | matching core, A2A Java `1.2.0.Final` |
+| A2A-T LLM adapter | `0.1.0-SNAPSHOT` | matching core, A2A-T LLM `1.1.1` |
+| Log4j2 adapter | `0.1.0-SNAPSHOT` | matching core; application provides Log4j2 Core, source POM uses `2.25.3` |
+
+On 2026-12-08, Maven Central metadata for `net.openan:observability-sdk` listed `0.0.1-rc.1`, while metadata for the three adapter coordinates returned 404. Publication status can change; check the repository before consuming an artifact. Source on `main` is not evidence that a feature is in a published release.
+
+The root Maven build includes only the core SDK. For source development, run `mvn -B -ntp install` at the root, then `mvn -B -ntp clean verify` or `install` in each required adapter directory. A successful adapter or consumer build proves compilation and its tests, not behavior with a real Collector, application framework, or storage backend.
+
+See [integration coverage](doc/en/integration-coverage.md) for framework boundaries, integration locations and a method for measuring adoption cost.
+
+See [OTel mapping](doc/en/otel-mapping.md) for concrete input, field, unit and correlation examples.
 
 ## Quick start
 
@@ -78,6 +100,7 @@ import net.openan.observability.LogSeverity;
 import net.openan.observability.ObservabilitySdk;
 import net.openan.observability.SdkConfig;
 import net.openan.observability.SignalKind;
+import net.openan.observability.SignalNames;
 
 try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
         .serviceName("diagnosis-agent")
@@ -102,8 +125,8 @@ try (var sdk = ObservabilitySdk.start(SdkConfig.builder()
         "workflow.id", "wf-001",
         "workflow.type", "fault-diagnosis",
         "workflow.status", "running");
-    try (var span = observe.trace("workflow", SignalKind.INTERNAL, workflow)) {
-        observe.metric("workflow.duration", 42, Map.of(
+    try (var span = observe.trace(SignalNames.Trace.WORKFLOW, SignalKind.INTERNAL, workflow)) {
+        observe.metric(SignalNames.Metric.WORKFLOW_DURATION, 42, Map.of(
             "workflow.type", "fault-diagnosis",
             "workflow.status", "completed"));
         span.attributes(Map.of("workflow.status", "completed"));
@@ -182,6 +205,8 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 Short attribute names and `gen_ai.agent.a2at.`-prefixed attribute names are both accepted; the SDK exports the OpenTelemetry name declared in YAML. A signal is rejected if the same attribute is supplied in both forms. Rejected traces, metrics, and logs are not sent to the Collector, and diagnostics do not include input values.
 
+`SdkConfig.builder().captureA2aPayloads(false)` omits the A2A `request` and `response` span attributes and replaces structured `message` log bodies with `[REDACTED]`, after validating the original input. It defaults to `true` for compatibility. The setting does not filter other attributes, general logs, exception messages, or telemetry sent through other SDKs. Set it before startup; changing it requires a new SDK instance.
+
 ## OTLP configuration
 
 | Builder method | Environment variable | Default |
@@ -229,7 +254,7 @@ Optional integrations use separate Maven POMs and are not included in the core a
 
 - [`observability-sdk-a2a-java`](observability-sdk-a2a-java/) wraps A2A Java 1.2 client transports and server request handlers. It collects synchronous protocol calls and propagates W3C context. Server headers must be supplied by the host framework. The standard client streaming API has no completion callback, so it only propagates context; the overload that accepts the real transport completion stage records the full stream. Server stream spans end with the publisher; unary server spans measure handler invocation, not task completion.
 - [`observability-sdk-a2at-llm`](observability-sdk-a2at-llm/) records token metrics from usage actually returned by an A2A-T LLM client; it does not estimate missing usage.
-- [`observability-sdk-log4j2`](observability-sdk-log4j2/) forwards events with a configured Marker and can use MDC `traceId` and `spanId` when there is no current context.
+- [`observability-sdk-log4j2`](observability-sdk-log4j2/) forwards events with a configured Marker. `create` validates structured signal attributes and prefers valid MDC IDs; `createGeneral` accepts ordinary MDC fields and prefers a valid current context.
 
 ## Examples and verification
 
