@@ -43,6 +43,8 @@ import io.opentelemetry.sdk.metrics.ExemplarFilter;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;
 import io.opentelemetry.sdk.metrics.Aggregation;
 import io.opentelemetry.sdk.metrics.InstrumentType;
+import io.opentelemetry.sdk.metrics.InstrumentSelector;
+import io.opentelemetry.sdk.metrics.View;
 import io.opentelemetry.sdk.metrics.data.AggregationTemporality;
 import io.opentelemetry.sdk.metrics.data.MetricData;
 import io.opentelemetry.sdk.metrics.export.MetricExporter;
@@ -168,11 +170,15 @@ public final class ObservabilitySdk implements AutoCloseable {
                 .setExporterTimeout(config.spanBatch.exportTimeout)
                 .build())
             .build();
-        SdkMeterProvider meter = SdkMeterProvider.builder()
+        var meterBuilder = SdkMeterProvider.builder()
             .setResource(resource)
             .setExemplarFilter(ExemplarFilter.traceBased())
-            .registerMetricReader(PeriodicMetricReader.builder(trackingMetrics).setInterval(config.metricInterval).build())
-            .build();
+            .registerMetricReader(PeriodicMetricReader.builder(trackingMetrics).setInterval(config.metricInterval).build());
+        if (config.histogramAggregation.equals("base2_exponential_bucket_histogram")) {
+            meterBuilder.registerView(InstrumentSelector.builder().setType(InstrumentType.HISTOGRAM).build(),
+                View.builder().setAggregation(Aggregation.base2ExponentialBucketHistogram()).build());
+        }
+        SdkMeterProvider meter = meterBuilder.build();
         SdkLoggerProvider logger = SdkLoggerProvider.builder()
             .setResource(resource)
             .addLogRecordProcessor(BatchLogRecordProcessor.builder(trackingLogs)
@@ -280,7 +286,7 @@ public final class ObservabilitySdk implements AutoCloseable {
     /**
      * Replaces the OTLP exporters used by existing trace, metric, and log pipelines.
      *
-     * <p>The resource identity, payload policy, metric interval, and batch processor settings cannot change on a running
+     * <p>The resource identity, payload policy, metric interval, histogram aggregation, and batch processor settings cannot change on a running
      * provider. Build a new SDK instance when those settings need to change. The method first builds all
      * replacement exporters and flushes the current providers. If either step fails, the active exporters
      * remain in use. If the SDK closes before replacement, new exporters are shut down and the update fails.
@@ -334,6 +340,7 @@ public final class ObservabilitySdk implements AutoCloseable {
         return config.captureA2aPayloads == providerConfig.captureA2aPayloads
             && config.serviceName.equals(providerConfig.serviceName)
             && config.metricInterval.equals(providerConfig.metricInterval)
+            && config.histogramAggregation.equals(providerConfig.histogramAggregation)
             && sameBatch(config.spanBatch, providerConfig.spanBatch)
             && sameBatch(config.logBatch, providerConfig.logBatch);
     }
@@ -365,6 +372,7 @@ public final class ObservabilitySdk implements AutoCloseable {
         summary.put("sdkVersion", version == null ? "unknown" : version);
         summary.put("serviceNameSource", provider.get("serviceNameSource"));
         summary.put("metricIntervalSource", provider.get("metricIntervalSource"));
+        summary.put("histogramAggregationSource", provider.get("histogramAggregationSource"));
         return Map.copyOf(summary);
     }
 

@@ -37,6 +37,16 @@ Grafana, OpenSearch Dashboards, Langfuse, and the observability Portal are not i
 
 Prometheus retains samples for 48 hours. Prometheus, Thanos object-store, and OpenSearch data live in named Docker volumes and survive a normal Compose stop.
 
+## Exponential histograms
+
+The Java SDK defaults to explicit buckets. To export exponential histograms, set
+`OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION=base2_exponential_bucket_histogram`
+before starting the application. This stack enables native histograms in Prometheus 3.7.3.
+Exponential histograms require native-histogram-aware queries and consumers; existing
+`_bucket`, `_sum`, and `_count` queries do not read them. Back up existing data and
+update all consumers before changing a deployment. Classic and exponential data cannot
+be combined as one bucket distribution across a migration.
+
 ## Send telemetry
 
 To run an SDK example against this Collector, configure OTLP and start the example from the repository root:
