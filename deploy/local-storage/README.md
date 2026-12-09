@@ -140,3 +140,19 @@ Remove all Prometheus, Thanos, and OpenSearch data only when you intend to erase
 ```powershell
 docker compose down -v
 ```
+
+## Experimental service-level metric windows
+
+For isolated evaluation, use `docker compose -f compose.yaml -f compose.metrics-window.yaml up -d`.
+This switches the Collector to Contrib 0.139.0. The datapoint attributes `otel_start_ns`,
+`otel_metric_kind`, and `otel_metric_unit` are reserved: incoming values are removed and
+replaced for eligible cumulative monotonic sums, classic histograms and gauges. Empty units are
+represented as `__empty__`. This increases time-series cardinality, does not establish
+delivery completeness, and has not been validated for production deployment.
+
+The optional overlay also scrapes Collector internal telemetry and exposes Prometheus alerts for
+metric export failures, queue rejections, and unavailable Collector monitoring. Inspect alerts at
+`http://127.0.0.1:19090/alerts`; configure Alertmanager separately to send notifications. Export
+failure counters can include retryable failures, and monitoring can miss failures between scrapes
+or during restarts. A clear alert state does not establish end-to-end delivery or capture metrics
+lost before SDK export; window results therefore remain incomplete without stronger evidence.
