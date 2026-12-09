@@ -130,3 +130,12 @@ Remove all Prometheus, Thanos, and OpenSearch data only when you intend to erase
 ```powershell
 docker compose down -v
 ```
+
+## Experimental service-level metric windows
+
+For isolated evaluation, use `docker compose -f compose.yaml -f compose.metrics-window.yaml up -d`.
+This switches the Collector to Contrib 0.139.0. The datapoint attributes `otel_start_ns`,
+`otel_metric_kind`, and `otel_metric_unit` are reserved: incoming values are removed and
+replaced for eligible cumulative monotonic sums, classic histograms and gauges. Empty units are
+represented as `__empty__`. This increases time-series cardinality, does not establish
+delivery completeness, and has not been validated for production deployment.

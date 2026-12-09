@@ -1,0 +1,5 @@
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.139.0
+    volumes:
+      - ./collector-metrics-window.yaml:/etc/otelcol/collector.yaml:ro
