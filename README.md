@@ -215,6 +215,7 @@ Short attribute names and `gen_ai.agent.a2at.`-prefixed attribute names are both
 | `protocol` | `OTEL_EXPORTER_OTLP_PROTOCOL` | `grpc`; `http/protobuf` is also supported |
 | `serviceName` | `OTEL_SERVICE_NAME` | `unknown_service` |
 | `metricInterval` | `OTEL_METRIC_EXPORT_INTERVAL` | `60000` milliseconds |
+| — | `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION` | `explicit_bucket_histogram`; `base2_exponential_bucket_histogram` is also supported |
 | `headers(Map)` / `header(name, value)` | `OTEL_EXPORTER_OTLP_HEADERS` | No request headers |
 | `trustedCertificate(Path)` | `OTEL_EXPORTER_OTLP_CERTIFICATE` | System trust store |
 | `clientCertificate(Path)` + `clientPrivateKey(Path)` | — | No client certificate |
@@ -222,6 +223,8 @@ Short attribute names and `gen_ai.agent.a2at.`-prefixed attribute names are both
 | `enabled(boolean)` | — | `true` |
 | `spanBatch(BatchConfig)` | — | queue `2048`, batch `512`, delay `5s`, timeout `30s` |
 | `logBatch(BatchConfig)` | — | queue `2048`, batch `512`, delay `1s`, timeout `30s` |
+
+Histogram aggregation applies to every histogram and is fixed when the SDK starts. Exponential histograms require compatible storage and queries; see the [local storage guide](deploy/local-storage/README.md#exponential-histograms).
 
 For HTTP/Protobuf, provide the Collector base address. The SDK appends `/v1/traces`, `/v1/metrics`, and `/v1/logs`. `https` enables TLS; an endpoint must use `https` when a trusted CA or a client certificate is configured. Request headers are shared by all three exporters. Set environment headers as `key=value,key2=value2` and percent-encode values; pass raw values through the builder. OTLP `http/json` is not currently supported.
 

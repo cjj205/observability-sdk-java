@@ -49,11 +49,11 @@ class ObservabilitySdkExporterTest {
         Method trackExport = ObservabilitySdk.class.getDeclaredMethod(
                 "trackExport", CompletableResultCode.class, AtomicLong.class, AtomicLong.class);
         trackExport.setAccessible(true);
-        AtomicLong exportFailures = new AtomicLong();
         AtomicLong failures = new AtomicLong();
-        trackExport.invoke(null, null, exportFailures, failures);
-        assertEquals(1L, exportFailures.get());
+        AtomicLong signalFailures = new AtomicLong();
+        trackExport.invoke(null, null, failures, signalFailures);
         assertEquals(1L, failures.get());
+        assertEquals(1L, signalFailures.get());
     }
 
     /** TrackingSpanExporter.export 在 delegate 抛出异常时应计数失败并重抛 */
