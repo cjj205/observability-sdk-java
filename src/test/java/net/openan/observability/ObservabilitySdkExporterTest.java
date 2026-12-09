@@ -47,10 +47,12 @@ class ObservabilitySdkExporterTest {
     @Test
     void trackExportNullResult() throws Exception {
         Method trackExport = ObservabilitySdk.class.getDeclaredMethod(
-                "trackExport", CompletableResultCode.class, AtomicLong.class);
+                "trackExport", CompletableResultCode.class, AtomicLong.class, AtomicLong.class);
         trackExport.setAccessible(true);
+        AtomicLong exportFailures = new AtomicLong();
         AtomicLong failures = new AtomicLong();
-        trackExport.invoke(null, null, failures);
+        trackExport.invoke(null, null, exportFailures, failures);
+        assertEquals(1L, exportFailures.get());
         assertEquals(1L, failures.get());
     }
 
