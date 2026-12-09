@@ -53,8 +53,11 @@ import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
 import java.time.Duration;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -158,6 +161,7 @@ public final class ObservabilitySdk implements AutoCloseable {
 
         Resource resource = Resource.getDefault().toBuilder()
             .put(AttributeKey.stringKey("service.name"), config.serviceName)
+            .put(AttributeKey.stringKey("service.instance.id"), instanceId(System.getenv("OTEL_RESOURCE_ATTRIBUTES")))
             .build();
         SdkTracerProvider tracer = SdkTracerProvider.builder()
             .setResource(resource)
@@ -222,6 +226,24 @@ public final class ObservabilitySdk implements AutoCloseable {
     }
 
     private record Exporters(SpanExporter spans, MetricExporter metrics, LogRecordExporter logs) {}
+
+    static String instanceId(String attributes) {
+        String existing = Resource.getDefault().getAttribute(AttributeKey.stringKey("service.instance.id"));
+        if (attributes != null) {
+            for (String attribute : attributes.split(",")) {
+                String[] pair = attribute.split("=", 2);
+                if (pair.length == 2 && pair[0].trim().equals("service.instance.id")) {
+                    try {
+                        existing = URLDecoder.decode(pair[1].trim().replace("+", "%2B"), StandardCharsets.UTF_8);
+                    } catch (IllegalArgumentException ignored) {
+                        existing = null;
+                    }
+                }
+            }
+        }
+        return existing != null && !existing.isBlank() && existing.length() <= 200
+            ? existing : UUID.randomUUID().toString();
+    }
 
     private static <B, E> E configureExporter(
         B builder,
