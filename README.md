@@ -28,7 +28,7 @@ Application code ──> Observability SDK ──> OpenTelemetry SDK ──OTLP�
 
 | Category | Traces | Metrics | Logs | Definition |
 |---|---|---|---|---|
-| A2A / A2A-T | A2A messages, tasks, and streaming calls; four A2A-T extensions | 2 A2A metrics and 8 A2A-T metrics | `message` | [`a2at.yaml`](src/main/resources/observability/en/a2at.yaml) |
+| A2A / A2A-T | A2A messages, tasks, and streaming calls; four A2A-T extensions | 2 A2A metrics and 7 A2A-T metrics | `message` | [`a2at.yaml`](src/main/resources/observability/en/a2at.yaml) |
 | Workflow | `workflow`, `step.<name>` | `workflow.duration`, `workflow.count`, `step.duration`, `step.count` | Workflow and step events | [`workflow.yaml`](src/main/resources/observability/en/workflow.yaml) |
 | Agent | `substep.<name>` | `substep.duration`, `substep.count`, `gen_ai.client.inference.usage.input_tokens` / `output_tokens` | Agent lifecycle and substep events | [`agent.yaml`](src/main/resources/observability/en/agent.yaml) |
 
@@ -161,7 +161,7 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 - A2A traces support `SendMessage`, `SendStreamingMessage`, `SendStreamingMessage-event`, `SendStreamingMessage-end`, and the task operations (`GetTask`, `CancelTask`, `ListTasks`, `SubscribeToTask`, and the push-notification config operations). Streaming and subscription event/end spans are children of their call span when a valid context is available.
 - The A2A metrics are `gen_ai.client.operation.duration` and `gen_ai.agent.a2a.streaming.duration`; both require `operation.name`.
-- A2A-T includes Task-T, Negotiation-T, Notification-T, and Authorization-T. Metrics include `task.duration`, `task.count`, `negotiation.rounds`, `negotiation.count`, `notification.count`, and three Authorization metrics.
+- A2A-T includes Task-T, Negotiation-T, Notification-T, and Authorization-T. Metrics include `task.duration`, `task.count`, `negotiation.rounds`, `negotiation.count`, `notification.count`, and two Authorization metrics (`authorization.count`, `authorization.duration`).
 - `SendMessage`, `SendStreamingMessage`, and `message` use `extension.name` to select extension attributes. Task-T requires a non-blank `task.type`.
 
 ### Workflow

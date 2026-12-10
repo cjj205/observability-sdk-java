@@ -143,17 +143,16 @@ class ExtensionCoverageTest {
                 "negotiation.rounds", Map.of("negotiation.id", "n", "negotiation.result", "accept"),
                 "negotiation.count", Map.of("negotiation.result", "accept"),
                 "notification.count", Map.of("notification.topic", "t", "notification.result", "sent"),
-                "authorization.preauthorize.count", Map.of("authorization.policy.operation.type", "create", "authorization.result", "allowed"),
-                "authorization.preauthorize.duration", Map.of("authorization.policy.operation.type", "create", "authorization.result", "denied"),
-                "authorization.execute.count", Map.of("authorization.policy.operation.type", "create", "authorization.result", "allowed"));
+                "authorization.count", Map.of("authorization.stage", "preauthorize", "authorization.policy.operation.type", "create", "authorization.result", "allowed"),
+                "authorization.duration", Map.of("authorization.stage", "execute", "authorization.policy.operation.type", "create", "authorization.result", "denied"));
             inputs.forEach((id, attrs) -> o.metric(id, 2, attrs));
             o.metric("task.duration", new BigDecimal("-1e-400"), Map.of("task.type", "t"));
             o.metric("negotiation.count", 999, Map.of("negotiation.round", 1));
             o.metric("task.count", 999, Map.of("task.type", "x", "notification.result", "sent"));
-            var data = reader.collectAllMetrics(); assertEquals(8, data.size());
+            var data = reader.collectAllMetrics(); assertEquals(7, data.size());
             for (var metric : data) {
                 String id = metric.getName().substring(P.length());
-                boolean histogram = Set.of("task.duration", "negotiation.rounds", "authorization.preauthorize.duration").contains(id);
+                boolean histogram = Set.of("task.duration", "negotiation.rounds", "authorization.duration").contains(id);
                 assertEquals(id.equals("negotiation.rounds") ? "{round}" : id.endsWith("duration") ? "ms" : "", metric.getUnit());
                 var point = histogram ? metric.getHistogramData().getPoints().iterator().next() : metric.getLongSumData().getPoints().iterator().next();
                 assertEquals(inputs.get(id).size(), point.getAttributes().size());

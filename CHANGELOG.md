@@ -10,6 +10,10 @@
 - W3C Trace Context injection and extraction helpers for transport integrations.
 - Local examples for A2A/A2A-T and Workflow/Agent signals, plus an independent Maven consumer smoke application.
 
+### Changed
+
+- Renamed `authorization.preauthorize.count` to `authorization.count` and `authorization.preauthorize.duration` to `authorization.duration`, added the required `authorization.stage` dimension to both, and removed `authorization.execute.count`. The previous names are rejected.
+
 ### Release checks
 
 - CI builds the SDK, runs the test suite, installs the artifact locally, and runs the independent consumer through an OTLP Collector.

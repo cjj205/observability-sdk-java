@@ -251,9 +251,9 @@ public final class ConsumerAllSignals {
             "authorization.policy.operation.type", "create"), Map.of(
             "extension.name", "authorization-t", "authorization.stage", "execute",
             "authorization.policy.operation.type", "create"),             server -> {
-                observe.metric("authorization.preauthorize.count", 1, Map.of("authorization.policy.operation.type", "create", "authorization.result", "allowed"));
-                observe.metric("authorization.preauthorize.duration", 45.0, Map.of("authorization.policy.operation.type", "create", "authorization.result", "allowed"));
-                observe.metric("authorization.execute.count", 1, Map.of("authorization.policy.operation.type", "create", "authorization.result", "allowed"));
+                observe.metric("authorization.count", 1, Map.of("authorization.stage", "preauthorize", "authorization.policy.operation.type", "create", "authorization.result", "allowed"));
+                observe.metric("authorization.duration", 45.0, Map.of("authorization.stage", "preauthorize", "authorization.policy.operation.type", "create", "authorization.result", "allowed"));
+                observe.metric("authorization.count", 1, Map.of("authorization.stage", "execute", "authorization.policy.operation.type", "create", "authorization.result", "allowed"));
             });
     }
 

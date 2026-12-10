@@ -16,7 +16,7 @@
 
 | 分类 | Trace | Metric | Log | 定义文件 |
 |---|---|---|---|---|
-| A2A / A2A-T | A2A 消息、任务和流式调用；四种 A2A-T 扩展 | 2 项 A2A 指标、8 项 A2A-T 指标 | `message` | [`a2at.yaml`](src/main/resources/observability/zh/a2at.yaml) |
+| A2A / A2A-T | A2A 消息、任务和流式调用；四种 A2A-T 扩展 | 2 项 A2A 指标、7 项 A2A-T 指标 | `message` | [`a2at.yaml`](src/main/resources/observability/zh/a2at.yaml) |
 | Workflow | `workflow`、`step.<name>` | `workflow.duration`、`workflow.count`、`step.duration`、`step.count` | Workflow 与 Step 事件 | [`workflow.yaml`](src/main/resources/observability/zh/workflow.yaml) |
 | Agent | `substep.<name>` | `substep.duration`、`substep.count`、`gen_ai.client.inference.usage.input_tokens` / `output_tokens` | Agent 生命周期与 Substep 事件 | [`agent.yaml`](src/main/resources/observability/zh/agent.yaml) |
 
@@ -149,7 +149,7 @@ try (var scope = TraceContextPropagation.extractToCurrent(requestHeaders, header
 
 - A2A Trace 支持 `SendMessage`、`SendStreamingMessage`、`SendStreamingMessage-event`、`SendStreamingMessage-end` 与各任务操作（`GetTask`、`CancelTask`、`ListTasks`、`SubscribeToTask` 及推送通知配置操作）；有有效上下文时，流式和订阅的事件 / 结束 Span 是对应调用 Span 的子 Span。
 - A2A 指标为 `gen_ai.client.operation.duration` 与 `gen_ai.agent.a2a.streaming.duration`，均要求 `operation.name`。
-- A2A-T 包含 Task-T、Negotiation-T、Notification-T、Authorization-T 四种扩展，以及 `task.duration`、`task.count`、`negotiation.rounds`、`negotiation.count`、`notification.count` 和三项 Authorization 指标。
+- A2A-T 包含 Task-T、Negotiation-T、Notification-T、Authorization-T 四种扩展，以及 `task.duration`、`task.count`、`negotiation.rounds`、`negotiation.count`、`notification.count` 和两项 Authorization 指标（`authorization.count`、`authorization.duration`）。
 - `SendMessage`、`SendStreamingMessage` 和 `message` 使用 `extension.name` 选择对应扩展属性。Task-T 的 `task.type` 必填且不能为空。
 
 ### Workflow

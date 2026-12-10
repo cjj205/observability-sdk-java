@@ -124,39 +124,28 @@ metrics:
     attributes:
       allowed: [notification.topic, notification.result]
       required: []
-  authorization.preauthorize.count:
-    otel_name: gen_ai.agent.a2at.authorization.preauthorize.count
+  authorization.count:
+    otel_name: gen_ai.agent.a2at.authorization.count
     source: openan
-    description: 'Authorization-T cumulative pre-authorization count'
+    description: 'Authorization-T cumulative authorization count'
     type: counter
     value_type: integer
     unit: ''
     extension: authorization-t
     attributes:
-      allowed: [authorization.policy.operation.type, authorization.result]
-      required: []
-  authorization.preauthorize.duration:
-    otel_name: gen_ai.agent.a2at.authorization.preauthorize.duration
+      allowed: [authorization.stage, authorization.policy.operation.type, authorization.result]
+      required: [authorization.stage]
+  authorization.duration:
+    otel_name: gen_ai.agent.a2at.authorization.duration
     source: openan
-    description: 'Authorization-T pre-authorization duration distribution'
+    description: 'Authorization-T authorization duration distribution'
     type: histogram
     value_type: number
     unit: ms
     extension: authorization-t
     attributes:
-      allowed: [authorization.policy.operation.type, authorization.result]
-      required: []
-  authorization.execute.count:
-    otel_name: gen_ai.agent.a2at.authorization.execute.count
-    source: openan
-    description: 'Authorization-T cumulative authorization-execution count'
-    type: counter
-    value_type: integer
-    unit: ''
-    extension: authorization-t
-    attributes:
-      allowed: [authorization.policy.operation.type, authorization.result]
-      required: []
+      allowed: [authorization.stage, authorization.policy.operation.type, authorization.result]
+      required: [authorization.stage]
 
 traces:
   a2a:

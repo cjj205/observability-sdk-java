@@ -260,7 +260,7 @@ The complete allowlists, required attributes, types, and metric dimensions are d
 
 | Category | Traces | Metrics | Logs |
 |---|---|---|---|
-| A2A / A2A-T | `SendMessage`, `SendStreamingMessage`, `SendStreamingMessage-event`, `SendStreamingMessage-end`, `GetTask`, `CancelTask`, `ListTasks`, `SubscribeToTask`, push-notification config operations | Two A2A metrics and eight Task-T / Negotiation-T / Notification-T / Authorization-T metrics | `message` |
+| A2A / A2A-T | `SendMessage`, `SendStreamingMessage`, `SendStreamingMessage-event`, `SendStreamingMessage-end`, `GetTask`, `CancelTask`, `ListTasks`, `SubscribeToTask`, push-notification config operations | Two A2A metrics and seven Task-T / Negotiation-T / Notification-T / Authorization-T metrics | `message` |
 | Workflow | `workflow`, `step.<name>` | `workflow.duration`, `workflow.count`, `step.duration`, `step.count` | `workflow`, `step` |
 | Agent | `substep.<name>` | `substep.duration`, `substep.count`, `gen_ai.client.inference.usage.input_tokens` / `output_tokens` | `agent.lcm`, `substep` |
 

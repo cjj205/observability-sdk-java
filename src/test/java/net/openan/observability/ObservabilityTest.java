@@ -229,6 +229,10 @@ class ObservabilityTest {
         observe.metric("unknown", 1, task());
         observe.metric("task.count", 1, Map.of());
         observe.metric("task.count", 999, Map.of("task.type", "x", "extension.name", "task-t"));
+        observe.metric("authorization.count", 1, Map.of("authorization.result", "allowed"));
+        observe.metric("authorization.duration", 1, Map.of("authorization.policy.operation.type", "create"));
+        observe.metric("authorization.preauthorize.count", 1, Map.of("authorization.stage", "preauthorize"));
+        observe.metric("authorization.execute.count", 1, Map.of("authorization.stage", "execute"));
         assertTrue(spans.getFinishedSpanItems().isEmpty());
         assertTrue(logs.getFinishedLogRecordItems().isEmpty());
         assertTrue(metrics.collectAllMetrics().isEmpty());

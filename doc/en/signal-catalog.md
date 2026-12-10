@@ -9,27 +9,27 @@ By signal category:
 | Category | Metric | Trace | Log | Total |
 |---|---:|---:|---:|---:|
 | Workflow | 4 | 2 | 2 | 8 |
-| A2A-T | 10 | 16 | 1 | 27 |
+| A2A-T | 9 | 16 | 1 | 26 |
 | Agent | 4 | 1 | 2 | 7 |
-| **Total** | **18** | **19** | **5** | **42** |
+| **Total** | **17** | **19** | **5** | **41** |
 
 By signal type and source (source definitions in Conventions below):
 
 | Signal type | gen_ai | a2a | openan (custom) | Total |
 |---|---:|---:|---:|---:|
-| Metric | 3 | 1 | 14 | 18 |
+| Metric | 3 | 1 | 13 | 17 |
 | Trace | 0 | 16 | 3 | 19 |
 | Log | 0 | 0 | 5 | 5 |
-| **Total** | **3** | **17** | **22** | **42** |
+| **Total** | **3** | **17** | **21** | **41** |
 
 By signal category and source:
 
 | Category | gen_ai | a2a | openan (custom) | Total |
 |---|---:|---:|---:|---:|
 | Workflow | 0 | 0 | 8 | 8 |
-| A2A-T | 1 | 17 | 9 | 27 |
+| A2A-T | 1 | 17 | 8 | 26 |
 | Agent | 2 | 0 | 5 | 7 |
-| **Total** | **3** | **17** | **22** | **42** |
+| **Total** | **3** | **17** | **21** | **41** |
 
 Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a-java source, including `SubscribeToTask-event` / `SubscribeToTask-end`; `SendPushNotification` is recorded by the server only).
 
@@ -102,7 +102,7 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 
 ## A2A-T
 
-**Signal profile**: 27 in total — 10 Metrics, 16 Traces, 1 Log; by source: 1 gen_ai, 17 a2a (1 metric + 16 protocol operation spans), 9 openan (custom).
+**Signal profile**: 26 in total — 9 Metrics, 16 Traces, 1 Log; by source: 1 gen_ai, 17 a2a (1 metric + 16 protocol operation spans), 8 openan (custom).
 
 ### Metric
 
@@ -125,12 +125,12 @@ Note: all 16 A2A-T Traces are A2A protocol operation spans (aligned with the a2a
 | `negotiation.count` | `gen_ai.agent.a2at.negotiation.count` | openan | Counter | Negotiation-T cumulative negotiation count | `negotiation.result` | string | Conventional `accepted` / `rejected`, etc. | Optional | Negotiation count per result |
 | `notification.count` | `gen_ai.agent.a2at.notification.count` | openan | Counter | Notification-T cumulative notification count | `notification.topic` | string | Low-cardinality notification topic | Optional | Notification count per topic |
 | | | | | | `notification.result` | string | Conventional `sent` / `failed` | Optional | Notification delivery success rate |
-| `authorization.preauthorize.count` | `gen_ai.agent.a2at.authorization.preauthorize.count` | openan | Counter | Authorization-T cumulative pre-authorization count | `authorization.policy.operation.type` | string | Conventional `add` / `modify` / `delete` | Optional | Pre-authorization count per policy operation type |
-| | | | | | `authorization.result` | string | Conventional `allowed` / `denied` (`error` for failed execution) | Optional | Pre-authorization pass rate |
-| `authorization.preauthorize.duration` | `gen_ai.agent.a2at.authorization.preauthorize.duration` | openan | Histogram (ms) | Authorization-T pre-authorization duration distribution | `authorization.policy.operation.type` | string | Conventional `add` / `modify` / `delete` | Optional | Pre-authorization duration per policy operation type |
-| | | | | | `authorization.result` | string | Conventional `allowed` / `denied` (`error` for failed execution) | Optional | Pre-authorization duration per decision result |
-| `authorization.execute.count` | `gen_ai.agent.a2at.authorization.execute.count` | openan | Counter | Authorization-T cumulative authorization-execution count | `authorization.policy.operation.type` | string | Conventional `add` / `modify` / `delete` | Optional | Authorization execution count per policy operation type |
-| | | | | | `authorization.result` | string | Conventional `allowed` / `denied` (`error` for failed execution) | Optional | Authorization execution pass rate |
+| `authorization.count` | `gen_ai.agent.a2at.authorization.count` | openan | Counter | Authorization-T cumulative authorization count | `authorization.stage` | string | E.g. `preauthorize` / `execute` / `manual-review` | Required | Authorization stage, separating pre-authorization, execution, and other stages |
+| | | | | | `authorization.policy.operation.type` | string | Conventional `add` / `modify` / `delete` | Optional | Authorization count per policy operation type |
+| | | | | | `authorization.result` | string | Conventional `allowed` / `denied` (`error` for failed execution) | Optional | Authorization pass rate |
+| `authorization.duration` | `gen_ai.agent.a2at.authorization.duration` | openan | Histogram (ms) | Authorization-T authorization duration distribution | `authorization.stage` | string | E.g. `preauthorize` / `execute` / `manual-review` | Required | Authorization stage, splitting duration per stage |
+| | | | | | `authorization.policy.operation.type` | string | Conventional `add` / `modify` / `delete` | Optional | Authorization duration per policy operation type |
+| | | | | | `authorization.result` | string | Conventional `allowed` / `denied` (`error` for failed execution) | Optional | Authorization duration per decision result |
 
 ### Trace
 
