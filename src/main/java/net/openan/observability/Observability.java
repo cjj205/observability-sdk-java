@@ -53,11 +53,13 @@ public final class Observability {
     private final Map<String, DoubleHistogram> histograms = new HashMap<>();
     private final Map<String, LongCounter> counters = new HashMap<>();
     private final AtomicBoolean enabled;
+    private final boolean captureA2aPayloads;
     Observability(OpenTelemetry otel) {
-        this(otel, new AtomicBoolean(true));
+        this(otel, new AtomicBoolean(true), true);
     }
-    Observability(OpenTelemetry otel, AtomicBoolean enabled) {
+    Observability(OpenTelemetry otel, AtomicBoolean enabled, boolean captureA2aPayloads) {
         this.enabled = enabled;
+        this.captureA2aPayloads = captureA2aPayloads;
         tracer = otel.getTracer("a2at.observability");
         logger = otel.getLogsBridge().get("a2at.observability");
         Meter meter = otel.getMeter("a2at.observability");
@@ -97,13 +99,14 @@ public final class Observability {
                 definition = Definitions.namedTrace(name);
                 if (definition == null) throw new ValidationFailure(ValidationFailure.Reason.UNKNOWN_SIGNAL);
             }
-            Attributes attrs = AttributesConverter.convertSignal(attributes, 'S', definition, true);
+            Attributes attrs = AttributesConverter.removeA2aPayloads(
+                AttributesConverter.convertSignal(attributes, 'S', definition, true), captureA2aPayloads);
             SpanBuilder builder = tracer.spanBuilder(name).setSpanKind(SpanKind.valueOf(kind.name())).setAllAttributes(attrs);
             builder.setParent(context);
             Span span = builder.startSpan();
-            return new ObservationSpan(span, context, definition);
+            return new ObservationSpan(span, context, definition, captureA2aPayloads);
         } catch (RuntimeException e) {
-            DIAGNOSTICS.warning("Observation trace rejected reason=" + ValidationFailure.reason(e));
+            reject("trace", e);
             return ObservationSpan.noop();
         }
     }
@@ -130,20 +133,20 @@ public final class Observability {
             if (definition.integer() && !(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) throw new ValidationFailure(ValidationFailure.Reason.INVALID_ARGUMENT);
             Attributes attrs = AttributesConverter.convert(attributes, 'M', definition.dimensions());
             if (a2a) {
-                if (attrs.get(AttributeKey.stringKey(Definitions.A2A_PREFIX + "operation.name")) == null) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE);
+                if (attrs.get(AttributeKey.stringKey(Definitions.A2A_PREFIX + "operation.name")) == null) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE, "operation.name");
                 attrs = attrs.toBuilder().put("gen_ai.system", "a2a").build();
             } else {
                 for (String required : definition.requiredDimensions()) {
                     Object requiredValue = attrs.asMap().entrySet().stream()
                         .filter(entry -> entry.getKey().getKey().equals(Definitions.attributeName(required)))
                         .map(Map.Entry::getValue).findFirst().orElse(null);
-                    if (requiredValue == null || requiredValue instanceof String text && text.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE);
+                    if (requiredValue == null || requiredValue instanceof String text && text.isBlank()) throw new ValidationFailure(ValidationFailure.Reason.MISSING_REQUIRED_ATTRIBUTE, required);
                 }
             }
             String instrumentName = definition.name();
             if (definition.histogram()) histograms.get(instrumentName).record(number, attrs, context);
             else counters.get(instrumentName).add(value.longValue(), attrs, context);
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation metric rejected reason=" + ValidationFailure.reason(e)); }
+        } catch (RuntimeException e) { reject("metric", e); }
     }
     /** Emits a log record using the current context. */
     public void log(String name, LogSeverity severity, String body, Map<String, ?> attributes) {
@@ -184,7 +187,7 @@ public final class Observability {
             }
             if (timestamp != null) record.setTimestamp(timestamp);
             record.emit();
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation general log rejected reason=" + ValidationFailure.reason(e)); }
+        } catch (RuntimeException e) { reject("general_log", e); }
     }
     private void emitLog(String name, LogSeverity severity, String body, Map<String, ?> attributes, Context context) {
         try {
@@ -192,10 +195,17 @@ public final class Observability {
             Definitions.Signal definition = Definitions.MESSAGE_LOG.equals(name)
                 ? AttributesConverter.selectSignal(attributes, Definitions.LOGS) : Definitions.namedLog(name);
             if (definition == null) throw new ValidationFailure(ValidationFailure.Reason.UNKNOWN_SIGNAL);
-            Attributes attrs = AttributesConverter.convertSignal(attributes, 'L', definition, true);
+            Attributes attrs = AttributesConverter.removeA2aPayloads(
+                AttributesConverter.convertSignal(attributes, 'L', definition, true), captureA2aPayloads);
             logger.logRecordBuilder().setEventName(name).setSeverity(Severity.valueOf(severity.name()))
-                .setBody(Definitions.MESSAGE_LOG.equals(name) ? AttributesConverter.cleanPayload(body) : AttributesConverter.clean(body))
+                .setBody(Definitions.MESSAGE_LOG.equals(name) ? (captureA2aPayloads ? AttributesConverter.cleanPayload(body) : "[REDACTED]") : AttributesConverter.clean(body))
                 .setAllAttributes(attrs).setContext(context).emit();
-        } catch (RuntimeException e) { DIAGNOSTICS.warning("Observation log rejected reason=" + ValidationFailure.reason(e)); }
+        } catch (RuntimeException e) { reject("log", e); }
     }
+    private void reject(String signal, RuntimeException error) {
+        String reason = ValidationFailure.reason(error);
+        DIAGNOSTICS.warning("Observation " + signal + " rejected reason=" + reason);
+        ValidationFailure.debug(DIAGNOSTICS, error);
+    }
+
 }

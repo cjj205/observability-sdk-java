@@ -44,6 +44,20 @@ if (!sdk.flush(10, TimeUnit.SECONDS)) {
 
 Use it before a short-lived process exits.
 
+### `runtimeStatus()` and `signalDefinitionVersions()`
+
+`runtimeStatus()` returns local `enabled`, `closed`, and `reconfiguring` flags. The enabled switch can remain true after close; these flags do not report Collector or storage health. `signalDefinitionVersions()` returns the bundled runtime YAML versions. Both return immutable snapshots; lifecycle flags may change while read. Use `diagnosticSummary()` and `exportFailureCounts()` alongside these methods for configuration and exporter diagnostics.
+
+### `diagnosticSummary()`
+
+Returns the SDK package version, active export endpoint origin, protocol, service name, metric interval, export timeout, and their configuration sources (`builder`, `environment`, or `default`). Endpoint paths, header names and values, and TLS material are omitted; the host and service name are included and may be sensitive in your environment. The SDK does not log this snapshot automatically. A replacement in progress may return either configuration.
+
+The version is `unknown` when JAR implementation metadata is unavailable, such as source execution or some shaded builds.
+
+### `exportFailureCounts()`
+
+Returns an immutable local snapshot of cumulative failed export batches, keyed by `trace`, `metric`, and `log`. Counts reset when the SDK is recreated, not when it is flushed or exporters are updated. They exclude queue drops, validation rejections and failures before exporter invocation; they cannot confirm backend storage. The three values may be read at slightly different instants.
+
 ### `close()`
 
 Closes the OpenTelemetry providers. Try-with-resources is recommended; do not use the SDK afterwards.
@@ -52,7 +66,7 @@ Closes the OpenTelemetry providers. Try-with-resources is recommended; do not us
 
 `setEnabled(boolean)` controls creation of new telemetry, and `isEnabled()` returns its current value. Existing spans can still be ended after disabling.
 
-`CompletableResultCode updateExporters(SdkConfig config)` replaces the OTLP endpoint, protocol, headers, TLS material, and export timeout for all three signals. It builds all replacements and flushes the current providers first. A changed `serviceName`, metric interval, or batch configuration is rejected; start a new SDK instance for those changes.
+`CompletableResultCode updateExporters(SdkConfig config)` replaces the OTLP endpoint, protocol, headers, TLS material, and export timeout for all three signals. It builds all replacements and flushes the current providers first. A changed `serviceName`, payload policy, metric interval, or batch configuration is rejected; start a new SDK instance for those changes. Closing the SDK before replacement aborts the update and shuts down the new exporters. If retiring an old exporter fails after replacement, the update reports failure without reverting the new configuration; inspect `diagnosticSummary()`.
 
 ## `SdkConfig` and `SdkConfig.Builder`
 
@@ -69,6 +83,7 @@ Create a builder through `SdkConfig.builder()`. Explicit builder values take pre
 | `trustedCertificate(Path)` | `OTEL_EXPORTER_OTLP_CERTIFICATE` | system trust store | PEM or DER X.509 CA; requires `https` |
 | `clientCertificate(Path)` + `clientPrivateKey(Path)` | — | none | mutual-TLS client certificate and its PEM private key; requires `https` |
 | `exportTimeout(Duration)` | `OTEL_EXPORTER_OTLP_TIMEOUT` | 10 seconds | Timeout for one OTLP export batch; zero means no exporter deadline |
+| `captureA2aPayloads(boolean)` | — | `true` | `false` omits A2A request/response span attributes and replaces structured message-log bodies; does not protect other content |
 | `enabled(boolean)` | — | `true` | Initial runtime recording state |
 | `spanBatch(BatchConfig)` | — | 2048 / 512 / 5s / 30s | Trace queue size, batch size, delay, and processor timeout |
 | `logBatch(BatchConfig)` | — | 2048 / 512 / 1s / 30s | Log queue size, batch size, delay, and processor timeout |
@@ -93,6 +108,8 @@ var config = SdkConfig.builder()
 The object returned by `sdk.observe()` records the three signal types. Attribute keys may use either the short names in the YAML definitions or the declared OpenTelemetry names. Do not provide both forms for the same attribute.
 
 An invalid signal is not exported. The SDK writes a diagnostic message without business attribute values.
+
+`SignalNames.Trace`, `SignalNames.Metric`, `SignalNames.Log` and `SignalNames.Attribute` provide compile-time string constants matching the bundled runtime definitions. `Trace.STEP_PREFIX` and `Trace.SUBSTEP_PREFIX` need a nonempty suffix. A constant does not make every attribute valid for every signal; use the signal catalog for allowed fields, required fields, types, units and states. Java inlines string constants at compilation, so recompile consumers after changing SDK versions.
 
 ### `trace`
 
@@ -196,6 +213,15 @@ Records a structured log. When `span` or `context` is supplied, the log is assoc
 
 `LogSeverity` values are `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, and `FATAL`.
 
+### `logRecord`
+
+`logRecord(LogSeverity, String, Map)` emits a general OpenTelemetry LogRecord with the current context. The overload
+`logRecord(String eventName, LogSeverity severity, String body, Map attributes, Instant timestamp, Throwable exception, Context context)`
+lets the caller provide these values explicitly. The event name is stored in the standard LogRecord EventName field;
+the SDK does not copy it to an `event.name` attribute. This API does not use the structured A2A-T log-name whitelist,
+but its attributes still pass the SDK's general-log validation and sanitization rules. A supplied exception adds its
+type and sanitized message.
+
 ## `ObservationSpan`
 
 `ObservationSpan` implements `AutoCloseable`. Use try-with-resources; `close()` ends the span. `end()` is equivalent and repeated calls do not end a span twice.
@@ -254,9 +280,72 @@ try (var scope = TraceContextPropagation.extractToCurrent(headers, getter);
 }
 ```
 
+### Asynchronous propagation
+
+`capture()` returns the current OpenTelemetry `Context`. Use `wrap(Context, Runnable)`,
+`wrap(Context, Callable)`, `wrapConsumer(Context, Consumer)`, or `wrapBiConsumer(Context, BiConsumer)` with asynchronous
+callbacks. `wrap(Executor)` captures the current context separately at each task submission. Each wrapper restores the
+worker thread's previous context after the task returns.
+
+For work that crosses a process boundary, inject the captured context into an application-owned carrier, then persist
+that carrier with the task identifier. The application is responsible for storage, authorization, expiry, and matching
+the carrier to the correct task. The SDK does not provide durable task storage or attach a Webhook that arrives without
+the matching W3C context. `extract` returns a context without making it current; `extractToCurrent` returns a `Scope`
+that must be closed after the inbound operation.
+
+## Optional integration modules
+
+These adapters are separate Maven artifacts; they are not included in the core `observability-sdk` JAR.
+
+Add the integration module that matches the framework you use. The example below uses the current source version; use
+the matching released version when consuming published artifacts:
+
+```xml
+<dependency>
+    <groupId>net.openan</groupId>
+    <artifactId>observability-sdk-a2a-java</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+</dependency>
+```
+
+### A2A Java client and server
+
+The `observability-sdk-a2a-java` module targets A2A Java 1.2. `ObservedClientTransport` wraps a `ClientTransport`.
+Unary calls create CLIENT spans, record standard request metadata and duration, and inject W3C headers. It does not infer
+message bodies. Optional hooks let the application add known A2A-T attributes and inspect actual responses.
+
+The standard A2A Java 1.2 streaming methods do not expose a completion stage. They propagate context but do not create
+a partial stream span. When the HTTP/SSE transport exposes its real completion stage, use the wrapper overload that
+accepts that stage; it records the CLIENT stream span, event/end child spans, errors, and stream metrics. The transport
+must complete the stage on success, failure, cancellation, and timeout or the span remains open.
+
+`ObservedRequestHandler.wrap` wraps the actual server `RequestHandler`. The application must provide a function that
+reads inbound headers from its `ServerCallContext`; the adapter does not guess how the server framework stores them.
+Unary SERVER spans measure handler invocation, not A2A task completion. Streaming SERVER spans cover each subscribed
+publisher through completion, error, or cancellation; each later subscription gets its own span. Do not wrap an
+already instrumented handler. A returned publisher that is never subscribed or never terminates cannot end its span;
+successful stream completion also does not mean the long-running A2A task succeeded. `ObservedRequestHandler.currentServerSpan()` returns the SDK-owned span for the active
+request so application code can add allowlisted attributes; treat it as borrowed and do not close it.
+
+`ObservedHttpHandler` supports only synchronous `SendMessage` on JDK `HttpServer`. It does not instrument streaming
+responses or the Task lifecycle.
+
+### A2A-T LLM token usage
+
+`observability-sdk-a2at-llm` provides `ObservedLlmClient`. Configure the actual provider, operation, modality, agent,
+and requested model, then wrap the application's `LLMClient`. It records non-negative token counts returned in the response. A2A-T may return zeroes when provider usage is missing, so these values cannot be distinguished from reported zeroes. An optional listener exposes the observed counts to the
+application.
+
+### Log4j2 bridge
+
+`observability-sdk-log4j2` provides `OpenanObservabilityLog4j2Appender.create(...)`. Register it with Log4j2 and choose
+a marker and a valid structured SDK log name. Events without that marker are ignored. The appender copies ordinary MDC
+attributes and maps Log4j2 severity to `LogSeverity`. It removes MDC `traceId` and `spanId` from the attribute map and
+uses valid MDC IDs for correlation before the current context in the existing `create(...)` method. `createGeneral(...)` uses general-log rules and prefers a valid current OTel context.
+
 ## Signal name quick reference
 
-The complete allowlists, required attributes, types, and metric dimensions are defined by YAML resources packaged in the SDK.
+The runtime loads the complete allowlists, required attributes, types, and metric dimensions from the packaged YAML under `src/main/resources/observability/zh/`; the English YAML copies are reference files only.
 
 | Category | Traces | Metrics | Logs |
 |---|---|---|---|
